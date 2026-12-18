@@ -20,7 +20,7 @@ function connect(host,code){
   es.onerror=()=>{es.close();toast('Connection lost');setTimeout(()=>location.reload(),2000)}}
 function onMsg(m){
   if(m.err){es.close();es=null;$('msg0').textContent=m.err;return}
-  if(m.hello){myId=m.hello.id;room=m.hello.room;isHost=m.hello.host;if(isHost)mInit();return}
+  if(m.hello){myId=m.hello.id;room=m.hello.room;isHost=m.hello.host;$('hcode').textContent=room;if(isHost)mInit();return}
   if(m.ev==='closed'){es.close();alert('Host left the room');location.reload();return}
   if(isHost){if(m.ev==='join')mAdd(m.id,m.name);else if(m.ev==='leave')mDrop(m.id);else if(m.from&&m.msg)mMsg(m.from,m.msg);return}
   if(m.ph){if(m.g!=='tycoon'){es.close();es=null;room='';$('msg0').textContent='That code is not a Mayank Enterprise room';showScr('menu');return}mrender(m)}}
@@ -46,37 +46,50 @@ setInterval(loadRooms,3000);loadRooms();
 /* ----- board ----- */
 function gridPos(i){if(i<=10)return[11-i,11];if(i<=20)return[1,11-(i-10)];if(i<=30)return[1+(i-20),1];return[11,1+(i-30)]}
 const sideOf=i=>i%10===0?'corner':i<10?'bot':i<20?'lef':i<30?'top':'rig';
-const cc=k=>(k===1?.775:k===11?10.325:2.05+(k-2))/12.1*100;
-const bn=t=>t.name.replace('Avenue','Ave.').replace('Railroad','RR').replace('Community Chest','Comm. Chest');
+const U0=k=>k===1?0:k===11?10.55:1.55+(k-2),UW=k=>k===1||k===11?1.55:1;
+// token k of n sharing tile pos: a small grid inside the tile (percent of board)
+function tokPos(pos,k,n){const [c,r]=gridPos(pos),w=UW(c),h=UW(r),cols=n<2?1:n<5?2:3,rows=Math.ceil(n/cols),cw=w/cols,ch=h/rows,
+  s=Math.min(cw,ch,.62)*.86,cx=U0(c)+cw*(k%cols+.5),cy=U0(r)+ch*(Math.floor(k/cols)+.5),P=v=>v/12.1*100;
+  return{x:P(cx),y:P(cy),s:P(s)}}
+const SN={'Mediterranean Avenue':'Medit. Ave.','Connecticut Avenue':'Conn. Ave.','St. Charles Place':'St. Charles','Electric Company':'Electric Co.','Pennsylvania Railroad':'Penn. RR',
+  'St. James Place':'St. James','Tennessee Avenue':'Tenn. Ave.','Marvin Gardens':'Marvin Gdns','North Carolina Avenue':'N. Carolina','Pennsylvania Avenue':'Penn. Ave.','Community Chest':'Comm. Chest'};
+const bn=t=>SN[t.name]||t.name.replace(' Avenue',' Ave.').replace(' Railroad',' RR');
+const isMob=()=>matchMedia('(max-width:900px) and (orientation:portrait)').matches;
+let mobMode=null;
+function layout(){if(!boardBuilt)return;const mob=isMob();
+  $('board').classList.toggle('sm',$('boardwrap').offsetWidth<560);
+  if(mob!==mobMode){mobMode=mob;if(mob)$('mbar').appendChild($('actions'));else $('feed').before($('actions'))}}
+addEventListener('resize',()=>{if(!boardBuilt||!curM)return;layout();renderPanels(curM);renderTokens()});
 function buildBoard(){
   const bd=$('board');bd.innerHTML='';
   T.forEach(t=>{
     const [c,r]=gridPos(t.i),el=document.createElement('div'),sd=sideOf(t.i);
-    el.className='t '+sd;el.id='t'+t.i;el.style.gridColumn=c;el.style.gridRow=r;
+    el.className='t '+sd;el.id='t'+t.i;el.title=t.name;el.style.gridColumn=c;el.style.gridRow=r;
     if(t.group&&t.type==='prop')
       el.innerHTML=`<div class="band" style="background:${GCOL[t.group]}"></div><div class="tb"><div class="tn">${bn(t)}</div><div class="tp">${fmt(t.price)}</div></div><div class="own"></div>`;
     else if(t.group)
       el.innerHTML=`<div class="tb"><div class="ti">${t.ico}</div><div class="tn">${bn(t)}</div><div class="tp">${fmt(t.price)}</div></div><div class="own"></div>`;
-    else el.innerHTML=`<div class="tb"><div class="ti">${t.ico}</div><div class="tn">${t.name}</div>${t.amt?`<div class="tp">${fmt(t.amt)}</div>`:''}</div>`;
+    else el.innerHTML=`<div class="tb"><div class="ti">${t.ico}</div><div class="tn">${bn(t)}</div>${t.amt?`<div class="tp">${fmt(t.amt)}</div>`:''}</div>`;
     bd.appendChild(el)});
   const ce=document.createElement('div');ce.className='center';
   ce.innerHTML=`<div class="logo">MAYANK ENTERPRISE</div><div class="turn" id="turn"></div>
    <div class="dice" id="dice">${[0,1].map(k=>`<div class="cube" id="cube${k}">${cubeFaces()}</div>`).join('')}</div>
    <div id="msg"></div><div id="actions"></div><div id="feed"></div>`;
-  bd.appendChild(ce);setCube(0,1,true);setCube(1,1,true);boardBuilt=true}
+  bd.appendChild(ce);setCube(0,1,true);setCube(1,1,true);boardBuilt=true;mobMode=null;layout()}
 function renderBoard(m){
   T.forEach(t=>{const el=$('t'+t.i);if(!t.group)return;const o=ownerOf(m,t.i);
     el.querySelector('.own').style.setProperty('--oc',o>=0?COLORS[o]:'transparent');
     if(t.type==='prop')el.querySelector('.band').innerHTML=houseU(hsOf(m,t.i));
     el.classList.toggle('mgd',!!mgOf(m,t.i))});
   $('boardwrap').style.setProperty('--ring',COLORS[m.ti])}
-function panelHTML(m,i){const p=m.pl[i],cur=m.ph==='run'&&i===m.ti,out=!p[6];
-  const cards=T.filter(t=>ownerOf(m,t.i)===i).map(t=>`<div class="mc" data-i="${t.i}" style="--g:${GCOL[t.group]};${mgOf(m,t.i)?'opacity:.4':''}"><i></i><b>${t.name}</b><s>${houseU(hsOf(m,t.i))}</s></div>`).join('')
-    +Array.from({length:p[5]},()=>'<div class="mc jc"><i style="background:#92400e"></i><b>GET OUT OF JAIL</b><s></s></div>').join('');
+function handHTML(m,i){const p=m.pl[i];
+  return T.filter(t=>ownerOf(m,t.i)===i).map(t=>`<div class="mc" data-i="${t.i}" style="--g:${GCOL[t.group]};${mgOf(m,t.i)?'opacity:.4':''}"><i></i><b>${t.name}</b><s>${houseU(hsOf(m,t.i))}</s></div>`).join('')
+    +Array.from({length:p[5]},()=>'<div class="mc jc"><i style="background:#92400e"></i><b>GET OUT OF JAIL</b><s></s></div>').join('')}
+function panelHTML(m,i){const p=m.pl[i],cur=m.ph==='run'&&i===m.ti,out=!p[6],cards=handHTML(m,i);
   return `<div class="pp ${cur?'act':''} ${out?'out':''}" id="pp${i}" style="--pc:${COLORS[i]}">
     <div class="ph"><div class="disc">${mkOf(m,i)}</div><div><div class="pn">${esc(p[1])}${p[0]===myId?' (you)':''}</div><div class="cash" id="cash${i}">${fmt(shown[i]!==undefined?shown[i]:p[3])}</div></div>
-    <div class="st">${out?'BANKRUPT':cur?'ON TURN':''}${p[4]&&!out?'<br>IN JAIL':''}</div></div><div class="hand">${cards}</div></div>`}
-function renderPanels(m){const L=Math.ceil(m.pl.length/2),ix=m.pl.map((_,i)=>i);
+    <div class="st">${out?'BANKRUPT':cur?'ON TURN':''}${p[4]&&!out?(cur?' · ':'')+'IN JAIL':''}</div></div><div class="hand">${cards}</div></div>`}
+function renderPanels(m){const L=isMob()?m.pl.length:Math.ceil(m.pl.length/2),ix=m.pl.map((_,i)=>i);
   $('colL').innerHTML=ix.slice(0,L).map(i=>panelHTML(m,i)).join('');$('colR').innerHTML=ix.slice(L).map(i=>panelHTML(m,i)).join('')}
 function cashFx(m){m.pl.forEach((p,i)=>{const c=p[3];
   if(prevCash[i]===undefined){prevCash[i]=c;shown[i]=c;return}
@@ -89,9 +102,8 @@ function renderTokens(){const m=curM,layer=$('tokens'),groups={};
   m.pl.forEach((p,i)=>{let el=$('tk'+i);
     if(!p[6]){if(el)el.remove();return}
     if(!el){el=document.createElement('div');el.id='tk'+i;el.className='token';el.style.setProperty('--pc',COLORS[i]);el.innerHTML=`<span>${mkOf(m,i)}</span>`;layer.appendChild(el)}
-    const g=groups[dpos[i]],k=g.indexOf(i),[c,r]=gridPos(dpos[i]);let x=cc(c),y=cc(r);
-    if(g.length>1){const a=Math.PI*2*k/g.length-Math.PI/2;x+=Math.cos(a)*2.4;y+=Math.sin(a)*2.4}
-    el.style.left=x+'%';el.style.top=y+'%';el.classList.toggle('on',m.ph==='run'&&i===m.ti)})}
+    const g=groups[dpos[i]],q=tokPos(dpos[i],g.indexOf(i),g.length);
+    el.style.left=q.x+'%';el.style.top=q.y+'%';el.style.width=el.style.height=q.s+'%';el.style.setProperty('--ts','calc(var(--b) * '+(q.s/100).toFixed(4)+')');el.classList.toggle('on',m.ph==='run'&&i===m.ti)})}
 async function animTok(i){if(tAnim[i])return;tAnim[i]=true;
   while(dpos[i]!==target[i]){const w=uiHold-Date.now();if(w>0)await sleep(w);
     const d=(target[i]-dpos[i]+40)%40;
@@ -168,8 +180,13 @@ function renderDecide(m){
 function closeModal(){modal=null;tc=null;const el=$('modal');el.classList.remove('on');el.innerHTML=''}
 $('modal').onclick=e=>{
   if(e.target.id==='modal'||(e.target.dataset&&e.target.dataset.a==='done')){closeModal();return}
+  if(modal==='plist'){const c=e.target.closest('.mc[data-i]');if(c)viewDeed(+c.dataset.i);return}
   const a=e.target.dataset&&e.target.dataset.a;if(!a||modal!=='manage')return;
   const i=+a.slice(1),k=a[0];if(k==='x'){closeModal();openTrade(i);return}act({a:k==='b'?'build':k==='s'?'sell':k==='m'?'mort':'unmort',s:i})};
+function viewPlayer(i){const m=curM,p=m.pl[i];if(!p)return;modal='plist';const el=$('modal');
+  el.innerHTML=`<div class="manage" style="width:min(440px,94vw)"><h2>${mkOf(m,i)} ${esc(p[1])}</h2><div class="sub">Cash ${fmt(p[3])}${p[4]?' · in jail':''}${p[6]?'':' · bankrupt'}</div><div class="hand">${handHTML(m,i)||'<p class="sub">No properties yet.</p>'}</div><div class="cbtns" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" data-a="done">Close</button></div></div>`;el.classList.add('on')}
+$('colL').addEventListener('click',e=>{const pp=e.target.closest('.pp');if(pp&&isMob()&&!modal&&curM)viewPlayer(+pp.id.slice(2))});
+$('board').addEventListener('click',e=>{const t=e.target.closest('.t');if(t&&!modal&&curM&&T[+t.id.slice(1)].group)viewDeed(+t.id.slice(1))});
 function viewDeed(i){const m=curM,o=ownerOf(m,i);modal='deed';const el=$('modal');
   el.innerHTML=`<div class="stage"><div class="cardwrap">${deedHTML(T[i],o>=0?'OWNED BY '+esc(m.pl[o][1]).toUpperCase()+' '+mkOf(m,o)+(mgOf(m,i)?' (MORTGAGED)':''):'')}</div><div class="cbtns"><button class="btn pri" data-a="done">Close</button></div></div>`;el.classList.add('on')}
 document.addEventListener('click',e=>{const c=e.target.closest('.mc[data-i]');if(c&&!modal&&curM)viewDeed(+c.dataset.i)});
