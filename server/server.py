@@ -2,6 +2,7 @@ import json
 import os
 import queue
 import random
+import secrets
 import re
 import socket
 import threading
@@ -13,7 +14,10 @@ MAXP = 6
 LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 
 lock = threading.Lock()
-rooms = {}  # code -> {'host': id, 'hn': name, 'pl': {id: Queue}}
+rooms = {}  # code -> {'host': id, 'hn': name, 'g': game, 'priv': bool, 'pl': {id: player}}
+# player = {'q': Queue or None (offline), 'tok': reconnect token, 'rc': keeps seat on disconnect, 'gen': connection count}
+GRACE_GUEST = 30
+GRACE_HOST = 60
 seq = [0]
 
 
@@ -27,7 +31,36 @@ def put(q, data, force=False):
 
 
 def clean_name(s):
-    return re.sub(r'[^A-Za-z0-9 ]', '', s)[:8].strip() or 'P'
+    s = ''.join(ch for ch in s if ch.isalnum() or ch == ' ')
+    return ' '.join(s.split())[:12].strip() or 'P'
+
+
+def send_to(r, pid, data, force=False):
+    p = r['pl'].get(pid)
+    if p and p['q'] is not None:
+        put(p['q'], data, force)
+
+
+def drop(code, pid):
+    # remove a seat for good (lock held)
+    r = rooms.get(code)
+    if not r or pid not in r['pl']:
+        return
+    del r['pl'][pid]
+    if pid == r['host']:
+        for p2 in list(r['pl']):
+            send_to(r, p2, enc({'ev': 'closed'}), True)
+        del rooms[code]
+    else:
+        send_to(r, r['host'], enc({'ev': 'leave', 'id': pid}), True)
+
+
+def expire(code, pid, gen):
+    with lock:
+        r = rooms.get(code)
+        p = r and r['pl'].get(pid)
+        if p and p['q'] is None and p['gen'] == gen:
+            drop(code, pid)
 
 
 class H(BaseHTTPRequestHandler):
@@ -51,7 +84,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/api/rooms':
             with lock:
                 gq = parse_qs(u.query).get('g', [''])[0]
-                lst = [{'c': c, 'h': r['hn'], 'n': len(r['pl']), 'm': MAXP, 'g': r.get('g', '')} for c, r in rooms.items() if not gq or r.get('g', '') == gq]
+                lst = [{'c': c, 'h': r['hn'], 'n': len(r['pl']), 'm': MAXP, 'g': r.get('g', '')} for c, r in rooms.items() if (not gq or r.get('g', '') == gq) and not r.get('priv')]
             self._json(lst)
             return
         if u.path != '/api/room/stream':
@@ -61,10 +94,32 @@ class H(BaseHTTPRequestHandler):
         name = clean_name(q.get('name', ['P'])[0])
         host = q.get('host', [''])[0] == '1'
         want = re.sub(r'[^A-Z]', '', q.get('room', [''])[0].upper())[:4]
+        tok = q.get('tok', [''])[0][:40]
+        rc = q.get('rc', [''])[0] == '1'
         err = None
         pid = code = cq = None
         with lock:
-            if host:
+            r = rooms.get(want) if tok else None
+            mine = [k for k, v in r['pl'].items() if v['tok'] == tok] if r else []
+            if tok and not mine:
+                err = 'Seat expired'
+            elif mine:
+                # reconnect to the same seat; an older connection of this seat is closed
+                code, pid = want, mine[0]
+                p = r['pl'][pid]
+                if p['q'] is not None:
+                    put(p['q'], None, True)
+                cq = p['q'] = queue.Queue()
+                p['gen'] += 1
+                host = pid == r['host']
+                tok = p['tok']
+                if host:
+                    for p2 in r['pl']:
+                        if p2 != pid:
+                            send_to(r, p2, enc({'ev': 'hoston'}), True)
+                else:
+                    send_to(r, r['host'], enc({'ev': 'back', 'id': pid}), True)
+            elif host:
                 if len(rooms) >= MAXROOMS:
                     err = 'Server busy, try later'
                 else:
@@ -74,7 +129,9 @@ class H(BaseHTTPRequestHandler):
                     seq[0] += 1
                     pid = str(seq[0])
                     cq = queue.Queue()
-                    rooms[code] = {'host': pid, 'hn': name, 'g': ''.join(ch for ch in q.get('g', [''])[0] if ch.isalpha())[:8].lower(), 'pl': {pid: cq}}
+                    tok = secrets.token_urlsafe(12)
+                    rooms[code] = {'host': pid, 'hn': name, 'g': ''.join(ch for ch in q.get('g', [''])[0] if ch.isalpha())[:8].lower(),
+                                   'priv': q.get('priv', [''])[0] == '1', 'pl': {pid: {'q': cq, 'tok': tok, 'rc': rc, 'gen': 1}}}
             else:
                 r = rooms.get(want)
                 if not r:
@@ -86,8 +143,9 @@ class H(BaseHTTPRequestHandler):
                     seq[0] += 1
                     pid = str(seq[0])
                     cq = queue.Queue()
-                    r['pl'][pid] = cq
-                    put(r['pl'][r['host']], enc({'ev': 'join', 'id': pid, 'name': name}), True)
+                    tok = secrets.token_urlsafe(12)
+                    r['pl'][pid] = {'q': cq, 'tok': tok, 'rc': rc, 'gen': 1}
+                    send_to(r, r['host'], enc({'ev': 'join', 'id': pid, 'name': name}), True)
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
         self.send_header('Cache-Control', 'no-cache')
@@ -98,13 +156,15 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(enc({'err': err}))
                 self.wfile.flush()
                 return
-            self.wfile.write(enc({'hello': {'id': pid, 'room': code, 'host': host}}))
+            self.wfile.write(enc({'hello': {'id': pid, 'room': code, 'host': host, 'tok': tok}}))
             self.wfile.flush()
             while True:
                 try:
                     d = cq.get(timeout=10)
                 except queue.Empty:
                     d = b': k\n\n'
+                if d is None:
+                    break
                 self.wfile.write(d)
                 self.wfile.flush()
         except Exception:
@@ -113,14 +173,22 @@ class H(BaseHTTPRequestHandler):
             if pid:
                 with lock:
                     r = rooms.get(code)
-                    if r and pid in r['pl']:
-                        del r['pl'][pid]
-                        if pid == r['host']:
-                            for q2 in r['pl'].values():
-                                put(q2, enc({'ev': 'closed'}), True)
-                            del rooms[code]
+                    p = r and r['pl'].get(pid)
+                    if p and p['q'] is cq:
+                        if p['rc']:
+                            # keep the seat for a grace period
+                            p['q'] = None
+                            g = GRACE_HOST if pid == r['host'] else GRACE_GUEST
+                            if pid == r['host']:
+                                for p2 in r['pl']:
+                                    send_to(r, p2, enc({'ev': 'hostoff', 's': g}), True)
+                            else:
+                                send_to(r, r['host'], enc({'ev': 'off', 'id': pid}), True)
+                            t = threading.Timer(g, expire, (code, pid, p['gen']))
+                            t.daemon = True
+                            t.start()
                         else:
-                            put(r['pl'][r['host']], enc({'ev': 'leave', 'id': pid}), True)
+                            drop(code, pid)
 
     def do_POST(self):
         u = urlparse(self.path)
@@ -139,17 +207,33 @@ class H(BaseHTTPRequestHandler):
                     r = rooms.get(code)
                     if r and pid in r['pl']:
                         if pid == r['host']:
-                            to = body.pop('_to', None) if isinstance(body, dict) else None
-                            data = enc(body)
-                            if to is not None:
-                                if str(to) in r['pl'] and str(to) != pid:
-                                    put(r['pl'][str(to)], data)
+                            ctl = isinstance(body, dict) and ('_priv' in body or '_kick' in body or '_bye' in body)
+                            if ctl:
+                                # host control messages, not relayed
+                                if '_priv' in body:
+                                    r['priv'] = bool(body['_priv'])
+                                k = str(body.get('_kick', ''))
+                                if k in r['pl'] and k != pid:
+                                    send_to(r, k, enc({'ev': 'kicked'}), True)
+                                    send_to(r, k, None, True)
+                                    del r['pl'][k]
+                                if body.get('_bye'):
+                                    drop(code, pid)
                             else:
-                                for p2, q2 in r['pl'].items():
-                                    if p2 != pid:
-                                        put(q2, data)
+                                to = body.pop('_to', None) if isinstance(body, dict) else None
+                                data = enc(body)
+                                if to is not None:
+                                    if str(to) != pid:
+                                        send_to(r, str(to), data)
+                                else:
+                                    for p2 in r['pl']:
+                                        if p2 != pid:
+                                            send_to(r, p2, data)
                         elif n <= 500:
-                            put(r['pl'][r['host']], enc({'from': pid, 'msg': body}), True)
+                            if isinstance(body, dict) and body.get('_bye'):
+                                drop(code, pid)
+                            else:
+                                send_to(r, r['host'], enc({'from': pid, 'msg': body}), True)
         self.send_response(200)
         self.send_header('Content-Length', '0')
         self.end_headers()

@@ -2,7 +2,7 @@
 // Serves enterprise/dist/enterprise.html locally and proxies /a-api to the VM relay.
 // usage: node tests/layout.mjs <tag>   (screenshots go to review/<tag>/)
 import { chromium } from 'playwright';
-import http from 'node:http';
+import { serve } from './serve.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,21 +11,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TAG = process.argv[2] || 'run';
 const OUT = path.join(ROOT, 'review', TAG);
 fs.mkdirSync(OUT, { recursive: true });
-const RELAY = { host: 'VM_HOST', port: 80 };
 const VIEWS = [[1920, 1080], [1366, 768], [1211, 908], [768, 1024], [375, 812], [812, 375]];
-
-const srv = http.createServer((req, res) => {
-  if (req.url.startsWith('/a-api/')) {
-    const p = http.request({ ...RELAY, path: req.url, method: req.method, headers: { 'content-type': req.headers['content-type'] || 'text/plain' } }, r => {
-      res.writeHead(r.statusCode, r.headers); r.pipe(res);
-    });
-    p.on('error', () => res.end()); req.pipe(p); return;
-  }
-  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(fs.readFileSync(path.join(ROOT, 'enterprise', 'dist', 'enterprise.html')));
-});
-await new Promise(r => srv.listen(8090, r));
-const URL = 'http://127.0.0.1:8090/enterprise.html';
+const SRV = await serve(8090);
+const URL = SRV.url;
 
 function checks() {
   const W = innerWidth, H = innerHeight, mob = W <= 900, bad = [];
@@ -105,6 +93,6 @@ for (const n of [6, 2]) {
   console.log(`console errors (${n}p): ${errors.length}` + (errors.length ? '\n   ' + errors.slice(0, 5).join('\n   ') : ''));
   if (errors.length) fail++;
 }
-srv.close();
+SRV.close();
 console.log(fail ? `\n${fail} failing checks` : '\nALL LAYOUT CHECKS PASSED');
 process.exit(fail ? 1 : 0);

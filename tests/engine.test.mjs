@@ -11,7 +11,7 @@ let pass = 0, fail = 0;
 function eq(a, b, msg) { if (JSON.stringify(a) === JSON.stringify(b)) pass++; else { fail++; console.log('FAIL ' + msg + ': got ' + JSON.stringify(a) + ', want ' + JSON.stringify(b)) } }
 
 // fresh engine instance; dice queue lets a test choose rolls; clock is controllable
-function game(n = 2, timer = 0) {
+function game(n = 2, timer = 0, cfg = {}) {
   const env = { now: 1e9, dice: [], pushes: 0 };
   const realNow = Date.now, realRnd = Math.random;
   const api = new Function('env', `
@@ -20,13 +20,14 @@ function game(n = 2, timer = 0) {
     function send(){} function mrender(){env.pushes++}
     const setInterval=()=>1;
     ${code}
-    return {get G(){return G},mInit,mAdd,mStart,mMsg,mTick,mRent,mGo,mRoll,mJail,mBust,mSetCfg,mPush,mBuild,SQ};
+    return {get G(){return G},CCH,mInit,mAdd,mStart,mMsg,mTick,mRent,mGo,mRoll,mJail,mBust,mSetCfg,mPush,mBuild,SQ};
   `)(env);
   Date.now = () => env.now;
   Math.random = () => env.dice.length ? (env.dice.shift() - 1) / 6 + 0.01 : realRnd();
   api.mInit();
   for (let i = 1; i < n; i++) api.mAdd('p' + i, 'P' + i);
   if (timer) api.mSetCfg('timer', timer);
+  for (const [k, v] of Object.entries(cfg)) api.mSetCfg(k, v);
   api.mStart();
   api.env = env;
   api.act = (i, o) => api.mMsg('p' + i, o);
@@ -134,6 +135,116 @@ function game(n = 2, timer = 0) {
   eq(afk >= 0, true, 'a guest is AFK');
   g.act(afk === 1 ? 2 : 1, { a: 'kick', i: afk }); eq(G.pl[afk].alive, true, 'only the host can remove');
   g.mMsg('p0', { a: 'kick', i: afk }); eq(G.pl[afk].alive, false, 'host removes AFK player');
+  g.restore() }
+
+// ---- defaults reproduce the old rules ----
+{ const g = game(2); const G = g.G;
+  eq([G.cfg.cash, G.cfg.auc, G.cfg.jp, G.cfg.dgo, G.cfg.tl, G.cfg.timer], [1500, 1, 0, 0, 0, 0], 'default house rules');
+  eq(G.pl.map(p => p.cash), [1500, 1500], 'default starting cash');
+  G.pl[0].pos = 1; g.env.dice.push(1, 2); g.act(0, { a: 'roll' });
+  eq([G.pl[0].pos, G.pl[0].cash, G.pot], [4, 1300, 0], 'income tax goes to the bank by default');
+  g.act(0, { a: 'end' }); G.pl[1].pos = 15; g.env.dice.push(2, 3); g.act(1, { a: 'roll' });
+  eq([G.pl[1].pos, G.pl[1].cash], [20, 1500], 'Free Parking pays nothing by default');
+  g.act(1, { a: 'end' }); G.pl[0].pos = 37; g.env.dice.push(1, 2); g.act(0, { a: 'roll' });
+  eq(G.pl[0].cash, 1500, 'landing on GO pays $200 by default');
+  g.restore() }
+
+// ---- house rules ----
+{ const g = game(2, 0, { cash: 2000 }); eq(g.G.pl.map(p => p.cash), [2000, 2000], 'starting cash 2000'); g.restore() }
+{ const g = game(2, 0, { jp: 1 }); const G = g.G;
+  G.pl[0].pos = 1; g.env.dice.push(1, 2); g.act(0, { a: 'roll' });
+  eq(G.pot, 200, 'jackpot: income tax goes to the pot');
+  g.act(0, { a: 'end' }); G.pl[1].pos = 15; g.env.dice.push(2, 3); g.act(1, { a: 'roll' });
+  eq([G.pl[1].cash, G.pot], [1700, 0], 'jackpot: Free Parking collects the pot');
+  g.restore() }
+{ const g = game(2, 0, { dgo: 1 }); const G = g.G;
+  G.pl[0].pos = 37; g.env.dice.push(1, 2); g.act(0, { a: 'roll' });
+  eq(G.pl[0].cash, 1900, 'double salary for landing exactly on GO');
+  g.act(0, { a: 'end' }); G.pl[1].pos = 37; g.env.dice.push(2, 2); g.act(1, { a: 'roll' });
+  eq(G.pl[1].cash, 1700, 'passing GO is still $200');
+  g.restore() }
+{ const g = game(2, 0, { auc: 0 }); const G = g.G;
+  g.env.dice.push(1, 2); g.act(0, { a: 'roll' }); g.act(0, { a: 'auc' });
+  eq([G.st, G.o[3], G.auc], ['end', -1, null], 'auctions off: declining leaves it unsold');
+  g.restore() }
+{ const g = game(2, 30, { auc: 0 }); const G = g.G;
+  g.env.dice.push(1, 2); g.act(0, { a: 'roll' }); g.tick(31000);
+  eq([G.st, G.o[3]], ['end', -1], 'auctions off: buy timeout declines');
+  g.restore() }
+{ const g = game(3, 0, { tl: 30 }); const G = g.G;
+  G.o[39] = 2; G.h[39] = 1;
+  g.tick(29 * 60000); eq(G.ph, 'run', 'time limit not reached');
+  g.tick(61000); eq([G.ph, G.win], ['over', 'P2'], 'time limit: richest by net worth wins');
+  const m = g.mBuild(); eq(m.end.rk[0], 2, 'ranking starts with the winner');
+  eq(m.end.nw[2], 1500 + 400 + 200, 'net worth = cash + price + buildings');
+  g.restore() }
+{ const g = game(2); const G = g.G;
+  G.o[39] = 1; G.mg[39] = 1; eq(g.mBuild().pl.length, 2, 'snapshot builds');
+  g.act(0, { a: 'rx', e: 2 }); g.act(0, { a: 'rx', e: 3 });
+  g.tick(1600); g.act(0, { a: 'rx', e: 4 });
+  g.restore() }
+{ const g = game(2); const G = g.G; let n = 0;
+  const realPush = g.mPush; G.evs = [];
+  g.act(1, { a: 'rx', e: 1 }); const a = G.pl[1].rxt; g.act(1, { a: 'rx', e: 1 });
+  eq(G.pl[1].rxt, a, 'reactions rate-limited to one per 1.5 s');
+  g.restore() }
+
+// ---- Community Chest deck: max 2 copies of any card, power cards ----
+{ const g = game(2); const n = {}; g.CCH.forEach(c => n[c[0]] = (n[c[0]] || 0) + 1);
+  eq(Math.max(...Object.values(n)) <= 2, true, 'no card more than twice in Community Chest');
+  eq(g.CCH.filter(c => c[1] === 'pw').map(c => c[2]).sort().join(','), 'hh,hh,pg,rw,rw', 'power cards: 2 waivers, 2 half houses, 1 grab');
+  g.restore() }
+{ const g = game(2); const G = g.G;  // rent waiver
+  const i = g.CCH.findIndex(c => c[2] === 'rw'); G.dk.c = [i, ...G.dk.c.filter(x => x !== i)];
+  g.env.dice.push(1, 1); g.act(0, { a: 'roll' });                     // lands on CC (2), keeps waiver, doubles
+  eq(G.pl[0].pw.length, 1, 'waiver is kept by the player');
+  eq(G.dk.c.includes(i), false, 'kept card leaves the deck');
+  G.o[3] = 1; G.pl[0].pos = 1; g.env.dice.push(1, 1); g.act(0, { a: 'roll' });  // 1 -> Baltic (owned by P1)
+  eq([G.st, G.wv && G.wv.amt], ['waive', 4], 'owing rent with a waiver asks first');
+  g.act(0, { a: 'wvuse' });
+  eq([G.pl[0].cash, G.pl[1].cash, G.pl[0].pw.length, G.dk.c.includes(i)], [1500, 1500, 0, true], 'waiver skips the rent and goes back to the deck');
+  g.restore() }
+{ const g = game(2); const G = g.G;  // waiver kept when paying, and on timeout
+  G.pl[0].pw = [g.CCH.findIndex(c => c[2] === 'rw')]; G.o[3] = 1; G.pl[0].pos = 1;
+  g.env.dice.push(1, 1); g.act(0, { a: 'roll' }); g.act(0, { a: 'wvpay' });
+  eq([G.pl[0].cash, G.pl[1].cash], [1496, 1504], 'choosing to pay pays the rent');
+  eq(G.pl[0].pw.length, 1, 'choosing to pay keeps the waiver');
+  g.restore() }
+{ const g = game(2); const G = g.G;  // half-price house
+  G.o[1] = 0; G.o[3] = 0; G.pl[0].pw = [g.CCH.findIndex(c => c[2] === 'hh')];
+  g.act(0, { a: 'build', s: 1, half: 1 }); eq([G.h[1], G.pl[0].cash, G.pl[0].pw.length], [1, 1475, 0], 'half-price house costs $25 and uses the card');
+  g.act(0, { a: 'build', s: 3, half: 1 }); eq(G.h[3], 0, 'no card, no half price');
+  g.restore() }
+{ const g = game(3); const G = g.G;  // property grab
+  G.o[39] = 1; G.o[37] = 1; G.h[37] = 0; G.o[1] = 2; G.o[3] = 2; G.h[3] = 1; G.pl[0].pw = [g.CCH.findIndex(c => c[2] === 'pg')];
+  g.act(0, { a: 'grab', s: 1 }); eq(G.o[1], 2, 'cannot grab from a set with buildings');
+  g.act(0, { a: 'grab', s: 39 }); eq([G.o[39], G.pl[0].pw.length], [0, 0], 'grab takes the property and uses the card');
+  g.act(0, { a: 'grab', s: 37 }); eq(G.o[37], 1, 'only one grab per card');
+  g.restore() }
+
+// ---- savings account ----
+{ const g = game(2); const G = g.G;
+  G.pl[0].pos = 9; g.act(0, { a: 'dep', v: 400 });
+  eq([G.pl[0].cash, G.pl[0].dep.a, G.pl[0].dep.at], [1100, 400, 9], 'deposit takes cash, remembers the tile');
+  g.act(0, { a: 'dep', v: 100 }); eq(G.pl[0].dep.a, 400, 'one deposit at a time');
+  g.act(0, { a: 'claim' }); eq(G.pl[0].cash, 1100, 'cannot claim before a full lap');
+  g.mGo(0, 30); eq(G.pl[0].dep.ok, 0, 'not matured mid-lap');
+  g.mGo(0, 5); eq(G.pl[0].dep.ok, 0, 'passing GO is not enough');
+  g.mGo(0, 12); eq(G.pl[0].dep.ok, 1, 'matures when passing the deposit tile');
+  const c = G.pl[0].cash; g.act(0, { a: 'claim' }); eq([G.pl[0].cash - c, G.pl[0].dep], [500, null], 'claim pays 25% interest');
+  g.act(0, { a: 'dep', v: 200 }); g.act(0, { a: 'wd' }); eq(G.pl[0].dep, null, 'early withdrawal');
+  eq(G.pl[0].cash, c + 500, 'early withdrawal returns the deposit without interest');
+  g.restore() }
+{ const g = game(2); const G = g.G;
+  G.pl[0].pos = 9; g.act(0, { a: 'dep', v: 100 }); g.mGo(0, 9 + 0); eq(G.pl[0].dep.ok, 0, 'no move, no maturity');
+  G.pl[0].pos = 3; g.mGo(0, 9); eq(G.pl[0].dep.ok, 1, 'landing exactly on the deposit tile also matures');
+  g.restore() }
+{ const g = game(3); const G = g.G;
+  G.pl[0].pos = 35; G.pl[0].dep = { a: 300, at: 0, ok: 0 }; G.pl[0].cash = 10; G.o[39] = 1; G.h[39] = 5;
+  eq(g.mBuild().end, null, 'snapshot ok');
+  g.env.dice.push(1, 3); g.act(0, { a: 'roll' }); eq(G.st, 'debt', 'in debt with savings');
+  g.act(0, { a: 'wd' }); eq([G.st, G.pl[0].dep], ['debt', null], 'withdraw savings while in debt');
+  g.act(0, { a: 'bk' }); eq(G.pl[1].cash, 1500 + 310, 'bankrupt: cash incl. savings goes to the creditor');
   g.restore() }
 
 console.log(`\n${pass} passed, ${fail} failed`);

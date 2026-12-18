@@ -32,18 +32,14 @@ button.alt{background:#1c2048;color:#f4f4f4;border:2px solid #2a2f63}button.alt.
 .top button{padding:4px 10px;font-size:13px;background:#1c2048;color:#f4f4f4}
 .wrap.wide{width:min(720px,100vw)}
 .row2{flex-wrap:wrap}.row2>*{flex:1 1 40%}
-#mb{display:grid;grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(11,1fr);width:min(98vw,680px);aspect-ratio:1;background:#0b0e2a;border:2px solid #2a2f63}
-.mc{position:relative;background:#12142e;border:1px solid #2a2f63;font-size:clamp(5px,1.55vw,9px);display:flex;flex-direction:column;align-items:center;overflow:hidden;line-height:1.1;text-align:center;padding:0 1px}
-.mc b{font-weight:bold;word-break:break-word}.mc em{font-style:normal;color:#94b0c2;font-size:.9em}
-.mc .mb{display:block;width:calc(100% + 2px);height:22%;min-height:4px;margin:0 -1px 1px;font-style:normal;font-size:.9em;color:#000;line-height:1.5}
-.mc u{position:absolute;left:0;right:0;bottom:0;height:3px}
-.mc .mt{position:absolute;bottom:3px;left:0;right:0;display:flex;flex-wrap:wrap;justify-content:center;gap:1px}
-.mc .mt s{display:block;width:clamp(5px,1.6vw,10px);aspect-ratio:1;border-radius:50%;border:1px solid #fff}
-.mc.mgd{opacity:.45}
-#mcen{grid-area:2/2/11/11;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:6px;overflow:auto;text-align:center;font-size:13px}
-#mcen button{padding:7px 14px;font-size:13px}
-#mprops,#mtr{width:100%;display:flex;flex-direction:column;gap:4px;text-align:left}
-.mr{display:flex;align-items:center;gap:6px;font-size:12px;background:#12142e;padding:4px 6px;border-radius:6px}.mr i{width:12px;height:12px;border-radius:2px;flex:none}.mr span{flex:1}.mr button{padding:3px 8px;font-size:11px}
+
+
+
+
+
+
+
+
 
 #bcfg .row{margin-bottom:6px}.bcg{display:grid;grid-template-columns:1fr 1fr;gap:6px;text-align:left;font-size:11px;color:#94b0c2}
 .bcg label{display:flex;flex-direction:column;gap:2px}.bcg select{font:14px inherit;padding:7px;border-radius:6px;background:#12142e;color:#f4f4f4;border:2px solid #566c86}
@@ -139,15 +135,6 @@ button.alt{background:#1c2048;color:#f4f4f4;border:2px solid #2a2f63}button.alt.
   <button id="tagain" class="hide" style="width:100%">PLAY AGAIN</button>
 </div>
 
-<div id="mono" class="wrap wide hide" style="padding:0;gap:6px">
-  <div class="top"><span id="mcode"></span><button id="mleave">leave</button></div>
-  <div id="mpl" class="pl"></div>
-  <div id="mtoast" style="min-height:18px;color:#ff7a00;font-size:13px"></div>
-  <div id="mb"></div>
-  <div id="mprops"></div>
-  <div id="mtr"></div>
-</div>
-
 <div id="bluff" class="wrap wide hide" style="padding:0;gap:8px">
   <div class="top"><span id="bcode"></span><span><button id="bhelp">❓ how to play</button> <button id="bleave">leave</button></span></div>
   <div id="bpl" class="bseats"></div>
@@ -187,9 +174,9 @@ button.alt{background:#1c2048;color:#f4f4f4;border:2px solid #2a2f63}button.alt.
 
 <script>
 const API='/a-api',$=id=>document.getElementById(id);
-let game=['ttt','carrom','mono','bluff'].includes(localStorage.game)?localStorage.game:'atlas',PLACES=new Set(),XC=new Map(),es=null,isHost=false,myId='',room='',myName='',G=null,S=null,busy=false,lastNote=-1,inflight=0,tmr=null;
+let game=['ttt','carrom','bluff'].includes(localStorage.game)?localStorage.game:'atlas',PLACES=new Set(),XC=new Map(),es=null,isHost=false,myId='',room='',myName='',G=null,S=null,busy=false,lastNote=-1,inflight=0,tmr=null;
 const LIVES=3;fetch('/places.json').then(r=>r.json()).then(a=>{PLACES=new Set(a)}).catch(()=>{});
-function show(id){['menu','lobby','game','ttt','car','mono','bluff'].forEach(k=>$(k).classList.toggle('hide',k!==id));document.querySelector('.wrap').classList.toggle('wide',id==='mono'||id==='bluff')}
+function show(id){['menu','lobby','game','ttt','car','bluff'].forEach(k=>$(k).classList.toggle('hide',k!==id));document.querySelector('.wrap').classList.toggle('wide',id==='bluff')}
 function say(m){$('msg').textContent=m}
 function toast(m){$('toast').textContent=m;clearTimeout(toast.t);toast.t=setTimeout(()=>{$('toast').textContent=''},3500)}
 function send(o){if(!room)return;inflight++;fetch(API+'/up?room='+room+'&id='+myId,{method:'POST',body:JSON.stringify(o),keepalive:true}).catch(()=>{}).finally(()=>{inflight--})}
@@ -203,15 +190,12 @@ function connect(host,code){
 }
 function onMsg(m){
   if(m.err){es.close();es=null;say(m.err);return}
-  if(m.hello){myId=m.hello.id;room=m.hello.room;isHost=m.hello.host;$('code').textContent=room;$('gcode').textContent='room '+room;$('tcode').textContent='room '+room;$('ccode').textContent='room '+room;$('mcode').textContent='room '+room;if(isHost)(game==='ttt'?tInit():game==='carrom'?cInit():game==='mono'?mInit():game==='bluff'?BL.init():hostInit());return}
+  if(m.hello){myId=m.hello.id;room=m.hello.room;isHost=m.hello.host;$('code').textContent=room;$('gcode').textContent='room '+room;$('tcode').textContent='room '+room;$('ccode').textContent='room '+room;if(isHost)(game==='ttt'?tInit():game==='carrom'?cInit():game==='bluff'?BL.init():hostInit());return}
   if(m.ev==='closed'){es.close();alert('Host left the room');location.reload();return}
   if(isHost){
     if(game==='bluff'){
       if(m.ev==='join')BL.add(m.id,m.name);else if(m.ev==='leave')BL.drop(m.id);
       else if(m.from&&m.msg)BL.msg(m.from,m.msg);return}
-    if(game==='mono'){
-      if(m.ev==='join')mAdd(m.id,m.name);else if(m.ev==='leave')mDrop(m.id);
-      else if(m.from&&m.msg)mMsg(m.from,m.msg);return}
     if(game==='carrom'){
       if(m.ev==='join')cAdd(m.id,m.name);else if(m.ev==='leave')cDrop(m.id);
       else if(m.from&&m.msg)cMsg(m.from,m.msg);return}
@@ -223,7 +207,7 @@ function onMsg(m){
     else if(m.from&&m.msg&&typeof m.msg.w==='string')submit(m.from,m.msg.w);
     return}
   if(m.pv){BL.priv(m);return}if(m.be){BL.toast(m.be);return}
-  if(m.ph){game=['ttt','carrom','mono','bluff'].includes(m.g)?m.g:'atlas';(game==='ttt'?trender:game==='carrom'?crender:game==='mono'?mrender:game==='bluff'?BL.render:render)(m)}}
+  if(m.ph){game=['ttt','carrom','bluff'].includes(m.g)?m.g:'atlas';(game==='ttt'?trender:game==='carrom'?crender:game==='bluff'?BL.render:render)(m)}}
 
 /* ---------- host logic ---------- */
 function hostInit(){G={tt:25,ph:'lobby',pl:[],ti:0,used:[],last:'',letter:'',dl:0,note:'',ns:0,win:''};addP(myId,myName);
@@ -315,7 +299,7 @@ function go(){const v=$('w').value.trim();if(!v||!S||S.cur!==myId)return;$('w').
 $('go').onclick=go;$('w').addEventListener('keydown',e=>{if(e.key==='Enter')go()});
 $('create').onclick=()=>connect(true);$('join').onclick=()=>connect(false,$('jc').value);
 $('jc').addEventListener('keydown',e=>{if(e.key==='Enter')$('join').click()});
-$('start').onclick=()=>{if(isHost&&(game==='bluff'||G.ph==='lobby'))(game==='ttt'?tStart():game==='carrom'?cStart():game==='mono'?mStart():game==='bluff'?BL.start():startGame())};
+$('start').onclick=()=>{if(isHost&&(game==='bluff'||G.ph==='lobby'))(game==='ttt'?tStart():game==='carrom'?cStart():game==='bluff'?BL.start():startGame())};
 $('again').onclick=()=>{if(isHost&&G.ph==='over'){G.ph='lobby';G.pl.forEach(p=>{p.alive=true});push();startGame()}};
 $('leave').onclick=()=>location.reload();
 $('nm').value=localStorage.name||'';
@@ -325,12 +309,11 @@ async function loadRooms(){if($('menu').classList.contains('hide'))return;
     L.forEach(q=>{const k=document.createElement('button');k.textContent=q.c+'   '+q.h+'   '+q.n+'/'+q.m;k.onclick=()=>connect(false,q.c);b.appendChild(k)})}catch(e){}}
 const GI={atlas:['Word chain: last letter of a word = first letter of the next. Cities, countries, continents. 2+ players.','rules: only <b>cities, countries and continents</b>, no repeats. wrong turn or timeout (host sets timer) = lose a life, 3 lives. last one standing wins.'],
   ttt:['Classic X vs O. 2 players, others can watch.','rules: 3 in a row wins. host is X, first joiner is O. play again swaps who starts.'],
-  mono:['Monopoly for 2-6 players. Classic board rules.','rules: roll, buy or auction, pay rent, build evenly on full colour sets, mortgage, trade, jail, chance and chest cards. last player not bankrupt wins.'],
   bluff:['Bluff (Cheat / I Doubt It) for 3-6 players. Lie with face-down cards, call out the liars.','rules: the leader picks a rank, plays 1-4 cards face down and claims them. each player then plays cards of the same rank (true or not) or passes. call BLUFF on a play: a liar picks up the pile, a wrong caller picks it up. empty your hand to win. host can change the rules in the lobby.'],
   carrom:['Carrom board. 1v1 or 2v2 (partners sit opposite), others can watch.','rules: pocket all 9 of your colour (host team = white, other = black). pocket your coin = shoot again. queen needs a cover coin. striker in a pocket = foul, your coin comes back.']};
-function pick(g){game=g;localStorage.game=g;$('gA').classList.toggle('sel',g==='atlas');$('gT').classList.toggle('sel',g==='ttt');$('gC').classList.toggle('sel',g==='carrom');$('gM').classList.toggle('sel',g==='mono');$('gB').classList.toggle('sel',g==='bluff');
+function pick(g){game=g;localStorage.game=g;$('gA').classList.toggle('sel',g==='atlas');$('gT').classList.toggle('sel',g==='ttt');$('gC').classList.toggle('sel',g==='carrom');$('gB').classList.toggle('sel',g==='bluff');
   $('gdesc').textContent=GI[g][0];$('grules').innerHTML=GI[g][1];$('rooms').textContent='';loadRooms()}
-$('gA').onclick=()=>pick('atlas');$('gT').onclick=()=>pick('ttt');$('gC').onclick=()=>pick('carrom');$('gM').onclick=()=>pick('mono');$('gB').onclick=()=>pick('bluff');
+$('gA').onclick=()=>pick('atlas');$('gT').onclick=()=>pick('ttt');$('gC').onclick=()=>pick('carrom');$('gM').onclick=()=>{location.href='/enterprise.html'};$('gB').onclick=()=>pick('bluff');
 
 /* ---------- tic tac toe ---------- */
 const WL=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
@@ -531,264 +514,6 @@ $('cfire').addEventListener('pointerdown',e=>{e.preventDefault();ck.fire=1});
 $('cagain').onclick=()=>{if(isHost&&G.ph==='over'){G.ph='lobby';cPush();}};
 $('cleave').onclick=()=>location.reload();
 $('csel').addEventListener('change',()=>{if(isHost&&G&&G.g==='carrom')cPush()});
-/* ---------- monopoly ---------- */
-const MC=['#ff4d4d','#4da6ff','#3ddc84','#ffd24d','#c77dff','#ff9f43'];
-const GC={br:'#955436',lb:'#aae0fa',pk:'#d93a96',or:'#f7941d',rd:'#ed1b24',yl:'#fef200',gr:'#1fb25a',db:'#0072bb'};
-const SQ=[
-['GO','Go (collect $200)','g'],
-['Mediter.','Mediterranean Ave','p',60,'br',50,[2,10,30,90,160,250]],
-['Chest','Community Chest','c'],
-['Baltic','Baltic Ave','p',60,'br',50,[4,20,60,180,320,450]],
-['Income Tax','Income Tax $200','t',200],
-['Reading RR','Reading Railroad','r',200],
-['Oriental','Oriental Ave','p',100,'lb',50,[6,30,90,270,400,550]],
-['Chance','Chance','h'],
-['Vermont','Vermont Ave','p',100,'lb',50,[6,30,90,270,400,550]],
-['Connect.','Connecticut Ave','p',120,'lb',50,[8,40,100,300,450,600]],
-['Jail','Jail / Just Visiting','j'],
-['St.Charles','St. Charles Place','p',140,'pk',100,[10,50,150,450,625,750]],
-['Electric','Electric Company','u',150],
-['States','States Ave','p',140,'pk',100,[10,50,150,450,625,750]],
-['Virginia','Virginia Ave','p',160,'pk',100,[12,60,180,500,700,900]],
-['Penn RR','Pennsylvania Railroad','r',200],
-['St.James','St. James Place','p',180,'or',100,[14,70,200,550,750,950]],
-['Chest','Community Chest','c'],
-['Tennessee','Tennessee Ave','p',180,'or',100,[14,70,200,550,750,950]],
-['New York','New York Ave','p',200,'or',100,[16,80,220,600,800,1000]],
-['Parking','Free Parking','f'],
-['Kentucky','Kentucky Ave','p',220,'rd',150,[18,90,250,700,875,1050]],
-['Chance','Chance','h'],
-['Indiana','Indiana Ave','p',220,'rd',150,[18,90,250,700,875,1050]],
-['Illinois','Illinois Ave','p',240,'rd',150,[20,100,300,750,925,1100]],
-['B&O RR','B&O Railroad','r',200],
-['Atlantic','Atlantic Ave','p',260,'yl',150,[22,110,330,800,975,1150]],
-['Ventnor','Ventnor Ave','p',260,'yl',150,[22,110,330,800,975,1150]],
-['Water','Water Works','u',150],
-['Marvin','Marvin Gardens','p',280,'yl',150,[24,120,360,850,1025,1200]],
-['Go to Jail','Go To Jail','x'],
-['Pacific','Pacific Ave','p',300,'gr',200,[26,130,390,900,1100,1275]],
-['N.Carolina','North Carolina Ave','p',300,'gr',200,[26,130,390,900,1100,1275]],
-['Chest','Community Chest','c'],
-['Penn Ave','Pennsylvania Ave','p',320,'gr',200,[28,150,450,1000,1200,1400]],
-['Short Line','Short Line Railroad','r',200],
-['Chance','Chance','h'],
-['Park Pl','Park Place','p',350,'db',200,[35,175,500,1100,1300,1500]],
-['Luxury Tax','Luxury Tax $100','t',100],
-['Boardwalk','Boardwalk','p',400,'db',200,[50,200,600,1400,1700,2000]]];
-const MG={};SQ.forEach((q,i)=>{if(q[2]==='p')(MG[q[4]]=MG[q[4]]||[]).push(i)});
-const CH=[['Advance to Go. Collect $200','to',0],['Advance to Illinois Ave','to',24],['Advance to St. Charles Place','to',11],['Advance to nearest Utility (pay 10x dice if owned)','ut'],['Advance to nearest Railroad (pay double rent)','rr'],['Advance to nearest Railroad (pay double rent)','rr'],['Bank pays you dividend of $50','cash',50],['Get Out of Jail Free','goj'],['Go back 3 spaces','back',3],['Go to Jail','jail'],['General repairs: $25 per house, $100 per hotel','rep',25,100],['Pay poor tax of $15','cash',-15],['Take a trip to Reading Railroad','to',5],['Advance to Boardwalk','to',39],['Elected Chairman: pay each player $50','each',-50],['Building loan matures. Collect $150','cash',150]];
-const CCH=[['Advance to Go. Collect $200','to',0],['Bank error in your favor. Collect $200','cash',200],["Doctor's fee. Pay $50",'cash',-50],['From sale of stock you get $50','cash',50],['Get Out of Jail Free','goj'],['Go to Jail','jail'],['Holiday fund matures. Receive $100','cash',100],['Income tax refund. Collect $20','cash',20],['Your birthday. Collect $10 from each player','each',10],['Life insurance matures. Collect $100','cash',100],['Hospital fees. Pay $100','cash',-100],['School fees. Pay $50','cash',-50],['Consultancy fee. Receive $25','cash',25],['Street repairs: $40 per house, $115 per hotel','rep',40,115],['Beauty contest 2nd prize. Collect $10','cash',10],['You inherit $100','cash',100]];
-const UNM=q=>Math.ceil(q[3]*11/20);
-
-/* host logic */
-function shuf(n){const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function mNew(id,name){return{id,name,pos:0,cash:1500,jail:0,goj:0,alive:true,dbl:0}}
-function mInit(){G={g:'mono',ph:'lobby',pl:[],o:Array(40).fill(-1),h:Array(40).fill(0),mg:Array(40).fill(0),ti:0,st:'roll',d:[0,0],rd:false,msg:'',log:[],auc:null,tr:null,debt:null,er:null,win:'',dk:null};mAdd(myId,myName)}
-function mAdd(id,name){if(G.ph==='lobby'&&G.pl.length<6&&!G.pl.some(p=>p.id===id))G.pl.push(mNew(id,name));mPush()}
-function mLog(t){G.msg=t;G.log.push(t);if(G.log.length>8)G.log.shift()}
-function mErr(id,t){G.er=[id,t,(G.er?G.er[2]:0)+1]}
-function mStart(){if(G.ph!=='lobby'||G.pl.length<2)return;G.ph='run';G.dk={h:shuf(16),c:shuf(16)};G.ti=0;G.st='roll';G.rd=false;G.log=[];mLog(G.pl[0].name+' goes first');mPush()}
-function mReset(){if(!isHost||G.ph!=='over')return;G.pl=G.pl.filter(p=>!p.gone).map(p=>mNew(p.id,p.name));G.o.fill(-1);G.h.fill(0);G.mg.fill(0);G.ph='lobby';G.auc=G.tr=G.debt=null;G.win='';G.log=[];G.d=[0,0];mPush()}
-function mDrop(id){const i=G.pl.findIndex(p=>p.id===id);if(i<0)return;
-  if(G.ph==='lobby'){G.pl.splice(i,1);mPush();return}
-  G.pl[i].gone=true;
-  if(G.ph==='run'&&G.pl[i].alive){mLog(G.pl[i].name+' left the game');
-    if(G.auc)mAucOut(i);
-    if(G.tr&&(G.tr.f===i||G.tr.t===i))G.tr=null;
-    mBust(i,-1);
-    if(G.auc)mAucChk()}
-  mPush()}
-function mGive(s,to){G.o[s]=to;if(G.mg[s]){const c=G.pl[to];c.cash=Math.max(0,c.cash-Math.round(SQ[s][3]*.05))}}
-function mBust(i,to){const p=G.pl[i];G.tr=null;
-  if(to>=0){const c=G.pl[to];c.cash+=p.cash;c.goj+=p.goj}
-  for(let s=0;s<40;s++)if(G.o[s]===i){G.h[s]=0;if(to>=0)mGive(s,to);else{G.o[s]=-1;G.mg[s]=0}}
-  p.cash=0;p.goj=0;p.alive=false;G.debt=null;
-  mLog(to>=0?p.name+' is bankrupt! assets go to '+G.pl[to].name:p.name+' is out of the game');
-  const al=G.pl.filter(q=>q.alive);
-  if(al.length<2){G.ph='over';G.st='over';G.auc=null;G.win=al[0]?al[0].name:'';return}
-  if(G.ti===i)mNext()}
-function mNext(){G.pl[G.ti].dbl=0;G.rd=false;G.auc=null;let n=G.pl.length;do{G.ti=(G.ti+1)%G.pl.length}while(!G.pl[G.ti].alive&&--n>0);G.st='roll';const p=G.pl[G.ti];mLog(p.name+"'s turn"+(p.jail?' (in jail)':''))}
-function mAfter(){if(G.ph!=='run')return;const p=G.pl[G.ti];if(!p.alive){mNext();return}G.st=(G.rd&&!p.jail)?'roll':'end'}
-function mPay(pi,to,amt){const p=G.pl[pi];if(amt<=0)return true;
-  if(p.cash>=amt){p.cash-=amt;if(to>=0)G.pl[to].cash+=amt;return true}
-  G.debt={pi,to,amt};G.st='debt';mLog(p.name+' owes $'+amt+(to>=0?' to '+G.pl[to].name:'')+': raise cash or go bankrupt');return false}
-function mDebtChk(){if(G.ph!=='run'||G.st!=='debt'||!G.debt)return;const d=G.debt,p=G.pl[d.pi];
-  if(p.cash>=d.amt){p.cash-=d.amt;if(d.to>=0)G.pl[d.to].cash+=d.amt;G.debt=null;mLog(p.name+' paid $'+d.amt);mAfter()}}
-function mRent(s,opt){const q=SQ[s],ow=G.o[s];opt=opt||{};
-  if(q[2]==='p'){if(G.h[s]>0)return q[6][G.h[s]];return MG[q[4]].every(k=>G.o[k]===ow)?q[6][0]*2:q[6][0]}
-  if(q[2]==='r'){const n=[5,15,25,35].filter(k=>G.o[k]===ow).length;return 25*(1<<(n-1))*(opt.rm||1)}
-  const n=[12,28].filter(k=>G.o[k]===ow).length;return(G.d[0]+G.d[1])*(opt.ud||(n===2?10:4))}
-function mJail(pi){const p=G.pl[pi];p.pos=10;p.jail=1;p.dbl=0;G.rd=false;mLog(p.name+' goes to jail')}
-function mGo(pi,s,opt){const p=G.pl[pi];if(s<p.pos){p.cash+=200;mLog(p.name+' passes Go: +$200')}p.pos=s;mLand(pi,opt)}
-function mLand(pi,opt){const p=G.pl[pi],s=p.pos,q=SQ[s],t=q[2];
-  if(t==='p'||t==='r'||t==='u'){const ow=G.o[s];
-    if(ow<0){G.st='buy';mLog(p.name+' landed on '+q[1]+' ($'+q[3]+')');return}
-    if(ow!==pi&&!G.mg[s]){const r=mRent(s,opt);mLog(p.name+' pays $'+r+' rent to '+G.pl[ow].name+' ('+q[0]+')');mPay(pi,ow,r)}
-    else mLog(p.name+' landed on '+q[1])}
-  else if(t==='t'){mLog(p.name+' pays '+q[1]);mPay(pi,-1,q[3])}
-  else if(t==='x')mJail(pi);
-  else if(t==='c'||t==='h')mCard(pi,t);
-  else mLog(p.name+' landed on '+q[1]);
-  if(G.st==='move')mAfter()}
-function mCard(pi,t){const p=G.pl[pi],dk=G.dk[t],i=dk.shift(),c=(t==='h'?CH:CCH)[i],k=c[1];
-  if(k!=='goj')dk.push(i);
-  mLog((t==='h'?'Chance: ':'Chest: ')+c[0]);
-  if(k==='to')mGo(pi,c[2]);
-  else if(k==='cash'){if(c[2]>0)p.cash+=c[2];else mPay(pi,-1,-c[2])}
-  else if(k==='goj')p.goj++;
-  else if(k==='back'){p.pos=(p.pos+40-c[2])%40;mLand(pi)}
-  else if(k==='jail')mJail(pi);
-  else if(k==='rr'){let s=[5,15,25,35].find(x=>x>p.pos);if(s===undefined)s=5;mGo(pi,s,{rm:2})}
-  else if(k==='ut'){let s=[12,28].find(x=>x>p.pos);if(s===undefined)s=12;mGo(pi,s,{ud:10})}
-  else if(k==='rep'){let n=0;for(let s=0;s<40;s++)if(G.o[s]===pi){const h=G.h[s];n+=h===5?c[3]:h*c[2]}mPay(pi,-1,n)}
-  else if(k==='each'){const o=G.pl.filter((q,j)=>q.alive&&j!==pi);
-    if(c[2]>0)o.forEach(q=>{const x=Math.min(q.cash,c[2]);q.cash-=x;p.cash+=x});
-    else{const n=-c[2];if(mPay(pi,-1,n*o.length))o.forEach(q=>{q.cash+=n})}}}
-function mRoll(pi){const p=G.pl[pi],a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6),dbl=a===b;G.d=[a,b];G.st='move';
-  if(p.jail){
-    if(dbl){p.jail=0;G.rd=false;mLog(p.name+' rolled doubles: out of jail')}
-    else if(p.jail>=3&&p.cash>=50){p.jail=0;G.rd=false;p.cash-=50;mLog(p.name+' pays $50 and leaves jail')}
-    else{p.jail=Math.min(3,p.jail+1);G.rd=false;mLog(p.name+' stays in jail ('+a+'+'+b+')');mAfter();return}
-  }else{G.rd=dbl;p.dbl=dbl?p.dbl+1:0;if(p.dbl>=3){mLog(p.name+' rolled doubles 3 times: jail');mJail(pi);mAfter();return}}
-  mGo(pi,(p.pos+a+b)%40)}
-function mAucStart(s){G.auc={s,bid:0,lead:-1,out:[]};G.st='auction';mLog('Auction: '+SQ[s][1])}
-function mAucOut(i){const A=G.auc;if(!A)return;if(!A.out.includes(i))A.out.push(i);if(A.lead===i){A.lead=-1;A.bid=0}}
-function mAucChk(){const A=G.auc;if(!A)return;const act=G.pl.map((p,i)=>i).filter(i=>G.pl[i].alive&&!A.out.includes(i));
-  if((A.lead>=0&&act.length<=1)||(A.lead<0&&act.length===0)){
-    if(A.lead>=0){const w=G.pl[A.lead];w.cash-=A.bid;G.o[A.s]=A.lead;mLog(w.name+' wins '+SQ[A.s][1]+' for $'+A.bid)}
-    else mLog('No bids: '+SQ[A.s][1]+' stays unsold');
-    G.auc=null;mAfter()}}
-function mTrChk(T){const f=G.pl[T.f],t=G.pl[T.t];if(!f.alive||!t.alive)return'Player gone';
-  if(T.gc>f.cash)return f.name+' lacks the cash';if(T.rc>t.cash)return t.name+' lacks the cash';
-  if(!T.gc&&!T.rc&&!T.gp.length&&!T.rp.length)return'Empty offer';
-  const ok=(L,w)=>L.every(s=>G.o[s]===w&&(SQ[s][2]!=='p'||MG[SQ[s][4]].every(k=>G.h[k]===0)));
-  return ok(T.gp,T.f)&&ok(T.rp,T.t)?'':'Invalid properties (sell buildings first)'}
-function mTrDo(T){const f=G.pl[T.f],t=G.pl[T.t];f.cash+=T.rc-T.gc;t.cash+=T.gc-T.rc;
-  T.gp.forEach(s=>mGive(s,T.t));T.rp.forEach(s=>mGive(s,T.f));mLog('Trade done: '+f.name+' & '+t.name)}
-function mMsg(id,o){if(G.ph!=='run'||!o||typeof o.a!=='string')return;const pi=G.pl.findIndex(p=>p.id===id);if(pi<0||!G.pl[pi].alive)return;
-  try{mAct(pi,o)}catch(e){}
-  mDebtChk();mPush()}
-function mAct(pi,o){const p=G.pl[pi],a=o.a,s=o.s,me=pi===G.ti,err=t=>mErr(p.id,t),q=SQ[s];
-  if(['build','unmort','tr'].includes(a)&&(G.auc||G.st==='debt'))return err('Not possible right now');
-  switch(a){
-  case'roll':if(me&&G.st==='roll')mRoll(pi);break;
-  case'jpay':if(me&&G.st==='roll'&&p.jail&&p.cash>=50){p.cash-=50;p.jail=0;mLog(p.name+' pays $50 to leave jail')}break;
-  case'jcard':if(me&&G.st==='roll'&&p.jail&&p.goj>0){p.goj--;G.dk.h.push(7);p.jail=0;mLog(p.name+' uses a Get Out of Jail Free card')}break;
-  case'buy':{if(!me||G.st!=='buy')break;const b=SQ[p.pos];if(p.cash<b[3]){err('Not enough cash');break}
-    p.cash-=b[3];G.o[p.pos]=pi;mLog(p.name+' buys '+b[1]+' for $'+b[3]);mAfter();break}
-  case'auc':if(me&&G.st==='buy')mAucStart(p.pos);break;
-  case'bid':{const A=G.auc;if(!A||A.out.includes(pi))break;const v=o.v;if(!Number.isInteger(v)||v<=A.bid||v>p.cash){err('Bid must be higher and within your cash');break}A.bid=v;A.lead=pi;mAucChk();break}
-  case'pass':if(G.auc&&!G.auc.out.includes(pi)){mAucOut(pi);mAucChk()}break;
-  case'end':if(me&&G.st==='end')mNext();break;
-  case'bk':if(G.st==='debt'&&G.debt&&G.debt.pi===pi)mBust(pi,G.debt.to);break;
-  case'build':{if(!q||q[2]!=='p'||G.o[s]!==pi)break;const g=MG[q[4]];
-    if(!g.every(k=>G.o[k]===pi&&!G.mg[k])){err('Need the full colour set, none mortgaged');break}
-    if(G.h[s]>=5){err('Already a hotel');break}
-    if(G.h[s]>Math.min(...g.map(k=>G.h[k]))){err('Build evenly across the set');break}
-    if(p.cash<q[5]){err('Not enough cash');break}
-    const hs=G.h.filter(x=>x>0&&x<5).reduce((u,x)=>u+x,0),ht=G.h.filter(x=>x===5).length;
-    if(G.h[s]<4&&hs>=32){err('No houses left in the bank');break}
-    if(G.h[s]===4&&ht>=12){err('No hotels left in the bank');break}
-    p.cash-=q[5];G.h[s]++;mLog(p.name+' builds on '+q[1]);break}
-  case'sell':{if(!q||q[2]!=='p'||G.o[s]!==pi||G.h[s]<1)break;const g=MG[q[4]];
-    if(G.h[s]<Math.max(...g.map(k=>G.h[k]))){err('Sell evenly across the set');break}
-    const hs=G.h.filter(x=>x>0&&x<5).reduce((u,x)=>u+x,0);
-    if(G.h[s]===5&&hs>28){err('Not enough houses in the bank to downgrade');break}
-    G.h[s]--;p.cash+=q[5]/2;mLog(p.name+' sells a building on '+q[1]);break}
-  case'mort':{if(!q||!['p','r','u'].includes(q[2])||G.o[s]!==pi||G.mg[s])break;
-    if(q[2]==='p'&&MG[q[4]].some(k=>G.h[k]>0)){err('Sell all buildings in this colour first');break}
-    G.mg[s]=1;p.cash+=q[3]/2;mLog(p.name+' mortgages '+q[1]);break}
-  case'unmort':{if(!q||!['p','r','u'].includes(q[2])||G.o[s]!==pi||!G.mg[s])break;
-    if(p.cash<UNM(q)){err('Need $'+UNM(q)+' to unmortgage');break}
-    p.cash-=UNM(q);G.mg[s]=0;mLog(p.name+' unmortgages '+q[1]);break}
-  case'tr':{if(G.tr)break;const t=o.to;if(!Number.isInteger(t)||t===pi||!G.pl[t]||!G.pl[t].alive)break;
-    const ci=x=>Number.isInteger(x)&&x>0?x:0,ai=x=>Array.isArray(x)?x.filter(n=>Number.isInteger(n)&&n>=0&&n<40).slice(0,28):[];
-    const T={f:pi,t,gc:ci(o.gc),rc:ci(o.rc),gp:ai(o.gp),rp:ai(o.rp)},e=mTrChk(T);
-    if(e){err(e);break}G.tr=T;mLog(p.name+' offers a trade to '+G.pl[t].name);break}
-  case'tacc':{const T=G.tr;if(!T||T.t!==pi)break;const e=mTrChk(T);G.tr=null;if(e){err(e);break}mTrDo(T);break}
-  case'tdec':if(G.tr&&G.tr.t===pi){mLog(p.name+' declined the trade');G.tr=null}break;
-  case'tcan':if(G.tr&&G.tr.f===pi)G.tr=null;break;
-  }}
-function mBuild(){return{g:'mono',ph:G.ph,pl:G.pl.map(p=>[p.id,p.name,p.pos,p.cash,p.jail,p.goj,p.alive?1:0]),o:G.o.map(v=>v<0?'x':v).join(''),h:G.h.join(''),mg:G.mg.join(''),ti:G.ti,st:G.st,d:G.d,msg:G.msg,log:G.log.slice(-5),auc:G.auc,tr:G.tr,debt:G.debt,er:G.er,win:G.win}}
-function mPush(){const m=mBuild();mrender(m);send(m)}
-
-/* client */
-let mS=null,mErrSeq=null,tc=null;
-const mo=(m,s)=>m.o[s]==='x'?-1:+m.o[s];
-function mcell(i){return i<=10?[11,11-i]:i<=19?[21-i,1]:i<=30?[1,i-19]:[i-29,11]}
-function mToast(t){$('mtoast').textContent=t;clearTimeout(mToast.t);mToast.t=setTimeout(()=>{$('mtoast').textContent=''},3500)}
-function act(o){if(isHost)mMsg(myId,o);else send(o)}
-function trText(m,T){const L=(c,p)=>[c?'$'+c:'',...p.map(s=>SQ[s][0])].filter(Boolean).join(', ')||'nothing';return m.pl[T.f][1]+' gives: '+L(T.gc,T.gp)+' | wants: '+L(T.rc,T.rp)+' (from '+m.pl[T.t][1]+')'}
-function mrender(m){S=m;mS=m;
-  const me=m.pl.findIndex(p=>p[0]===myId);
-  if(m.ph==='lobby'){show('lobby');const b=$('lpl');b.textContent='';
-    m.pl.forEach((p,i)=>{const d=document.createElement('div');d.className='chip';d.style.borderColor=MC[i];d.textContent=p[1]+(p[0]===myId?' (you)':'');b.appendChild(d)});
-    $('start').classList.toggle('hide',!isHost);$('start').disabled=m.pl.length<2;$('tcfg').classList.add('hide');$('ccfg').classList.add('hide');$('lhint2').textContent=m.pl.length+'/6 players';$('lwait').classList.toggle('hide',isHost);return}
-  show('mono');
-  if(mErrSeq===null)mErrSeq=m.er?m.er[2]:0;
-  if(m.er&&m.er[2]!==mErrSeq){mErrSeq=m.er[2];if(m.er[0]===myId)mToast(m.er[1])}
-  const pl=$('mpl');pl.textContent='';
-  m.pl.forEach((p,i)=>{const cu=m.ph==='run'&&i===m.ti,d=document.createElement('div');d.className='chip'+(cu?' cur':'')+(p[6]?'':' dead');if(!cu)d.style.borderColor=MC[i];d.textContent=p[1]+(p[0]===myId?'*':'')+' $'+p[3]+(p[4]?' (jail)':'')+(p[5]?' +card':'');pl.appendChild(d)});
-  const mb=$('mb');
-  if(!mb.children.length){for(let i=0;i<40;i++){const c=document.createElement('div');c.className='mc';const r=mcell(i);c.style.gridRow=r[0];c.style.gridColumn=r[1];c.title=SQ[i][1];mb.appendChild(c)}const ce=document.createElement('div');ce.id='mcen';mb.appendChild(ce)}
-  for(let i=0;i<40;i++){const c=mb.children[i],q=SQ[i],ow=mo(m,i),hh=+m.h[i];let h='';
-    if(q[2]==='p')h+='<i class="mb" style="background:'+GC[q[4]]+'">'+(hh===5?'★':'▪'.repeat(hh))+'</i>';
-    h+='<b>'+q[0]+'</b>';
-    if(+m.mg[i])h+='<em>mortg.</em>';else if(q[3]&&ow<0)h+='<em>$'+q[3]+'</em>';
-    if(ow>=0)h+='<u style="background:'+MC[ow]+'"></u>';
-    let t='';m.pl.forEach((p,k)=>{if(p[6]&&p[2]===i)t+='<s style="background:'+MC[k]+'"></s>'});
-    c.innerHTML=h+'<div class="mt">'+t+'</div>';c.classList.toggle('mgd',!!+m.mg[i])}
-  mCenter(m,me);mProps(m,me);
-  if(tc&&(m.tr||m.auc||m.ph!=='run')){tc=null;mTradeUI()}}
-function mCenter(m,me){const c=$('mcen');c.textContent='';
-  const add=(t,css)=>{const d=document.createElement('div');d.textContent=t;if(css)d.style.cssText=css;c.appendChild(d);return d};
-  const bt=(t,fn,pr,dis,alt)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;if(pr)b.dataset.p=1;if(alt)b.className='alt';b.disabled=!!dis;c.appendChild(b);return b};
-  if(m.ph==='over'){add('🏆 '+(m.win||'nobody')+' wins!','font-size:22px;color:#ffe600');if(isHost)bt('PLAY AGAIN',mReset,1);else add('waiting for host...');return}
-  const P=m.pl[m.ti],mine=me===m.ti;
-  add(mine?'YOUR TURN':P[1]+"'s turn",'font-size:17px;color:'+MC[m.ti]);
-  if(m.d[0])add(String.fromCodePoint(0x267f+m.d[0])+' '+String.fromCodePoint(0x267f+m.d[1])+'  ('+(m.d[0]+m.d[1])+')','font-size:30px;line-height:1');
-  m.log.slice(-3).forEach(t=>add(t,'font-size:11px;color:#94b0c2'));
-  if(m.tr){const T=m.tr;add(trText(m,T),'font-size:12px;color:#ffe600;border:1px solid #ffe600;padding:4px;border-radius:6px');
-    if(T.t===me){bt('ACCEPT',()=>act({a:'tacc'}));bt('DECLINE',()=>act({a:'tdec'}),0,0,1)}else if(T.f===me)bt('CANCEL OFFER',()=>act({a:'tcan'}),0,0,1)}
-  const st=m.st;
-  if(st==='auction'){const A=m.auc,q=SQ[A.s];add('AUCTION: '+q[1]+' (list $'+q[3]+')','color:#ffe600');add('bid $'+A.bid+(A.lead>=0?' by '+m.pl[A.lead][1]:': no bids yet'));
-    if(me>=0&&m.pl[me][6]&&!A.out.includes(me)){[10,50,100].forEach((n,k)=>bt('BID $'+(A.bid+n),()=>act({a:'bid',v:A.bid+n}),k===0,A.bid+n>m.pl[me][3]));bt('PASS',()=>act({a:'pass'}),0,0,1)}else add('you are not bidding')}
-  else if(st==='roll'){if(mine){bt(P[4]?'ROLL (doubles = free)':'ROLL DICE',()=>act({a:'roll'}),1);if(P[4]){bt('PAY $50',()=>act({a:'jpay'}),0,P[3]<50,1);if(P[5])bt('USE GET-OUT CARD',()=>act({a:'jcard'}),0,0,1)}}}
-  else if(st==='buy'){const q=SQ[P[2]];if(mine){bt('BUY '+q[0]+' $'+q[3],()=>act({a:'buy'}),1,P[3]<q[3]);bt('AUCTION IT',()=>act({a:'auc'}),0,0,1)}else add('deciding on '+q[1]+' ($'+q[3]+')')}
-  else if(st==='end'){if(mine)bt('END TURN',()=>act({a:'end'}),1)}
-  else if(st==='debt'){const d=m.debt;add('owes $'+d.amt+(d.to>=0?' to '+m.pl[d.to][1]:' to the bank'),'color:#ff7a00');
-    if(me===d.pi){add('mortgage or sell below to raise cash','font-size:11px');bt('DECLARE BANKRUPTCY',()=>act({a:'bk'}),0,0,1)}}}
-function mProps(m,me){const b=$('mprops');b.textContent='';if(me<0||!m.pl[me][6]||m.ph!=='run')return;
-  const hd=document.createElement('div');hd.className='mr';const t=document.createElement('span');t.textContent='Your properties (cash $'+m.pl[me][3]+')';hd.appendChild(t);
-  const tb=document.createElement('button');tb.textContent='TRADE';tb.disabled=!!(m.tr||m.auc||m.pl.filter(p=>p[6]).length<2);
-  tb.onclick=()=>{const o=m.pl.findIndex((p,i)=>i!==me&&p[6]);tc={to:o,gp:[],rp:[],gc:0,rc:0};mTradeUI()};hd.appendChild(tb);b.appendChild(hd);
-  let n=0;
-  for(let s=0;s<40;s++)if(mo(m,s)===me){n++;const q=SQ[s],r=document.createElement('div');r.className='mr';
-    const ci=document.createElement('i');ci.style.background=q[2]==='p'?GC[q[4]]:q[2]==='r'?'#888':'#ddd';r.appendChild(ci);
-    const nm=document.createElement('span');nm.textContent=q[1]+(+m.mg[s]?' (mortgaged)':+m.h[s]===5?' [hotel]':+m.h[s]?' ['+m.h[s]+' house'+(+m.h[s]>1?'s':'')+']':'');r.appendChild(nm);
-    const mk=(tx,a)=>{const x=document.createElement('button');x.textContent=tx;x.className='alt';x.onclick=()=>act({a,s});r.appendChild(x)};
-    if(q[2]==='p'&&!+m.mg[s]){mk('Build $'+q[5],'build');if(+m.h[s])mk('Sell','sell')}
-    if(+m.mg[s])mk('Unmortgage $'+UNM(q),'unmort');else mk('Mortgage +$'+q[3]/2,'mort');
-    b.appendChild(r)}
-  if(!n){const d=document.createElement('p');d.textContent='nothing owned yet';b.appendChild(d)}}
-function mTradeUI(){const b=$('mtr');b.textContent='';if(!tc||!mS)return;const m=mS,me=m.pl.findIndex(p=>p[0]===myId);
-  const el=(tag,txt,css)=>{const d=document.createElement(tag);if(txt)d.textContent=txt;if(css)d.style.cssText=css;b.appendChild(d);return d};
-  el('div','New trade offer','font-weight:bold;color:#ffe600');
-  const sel=el('select',0,'font:16px inherit;padding:8px;width:100%;border-radius:6px;background:#12142e;color:#f4f4f4;border:2px solid #566c86');
-  m.pl.forEach((p,i)=>{if(i!==me&&p[6]){const o=document.createElement('option');o.value=i;o.textContent='trade with '+p[1];sel.appendChild(o)}});
-  sel.value=tc.to;sel.onchange=()=>{tc.to=+sel.value;tc.rp=[];mTradeUI()};
-  const side=(who,key,ckey,lab)=>{el('div',lab,'font-size:12px;color:#94b0c2;text-align:left');
-    const inp=el('input',0,'padding:6px');inp.type='number';inp.min=0;inp.placeholder='cash $';inp.value=tc[ckey]||'';inp.oninput=()=>{tc[ckey]=Math.max(0,parseInt(inp.value)||0)};
-    for(let s=0;s<40;s++)if(mo(m,s)===who&&(SQ[s][2]!=='p'||MG[SQ[s][4]].every(k=>+m.h[k]===0))){
-      const l=el('label',0,'display:flex;gap:6px;align-items:center;font-size:12px;text-align:left'),c=document.createElement('input');c.type='checkbox';c.style.width='auto';c.checked=tc[key].includes(s);
-      c.onchange=()=>{tc[key]=c.checked?[...tc[key],s]:tc[key].filter(x=>x!==s)};l.appendChild(c);l.appendChild(document.createTextNode(SQ[s][1]+(+m.mg[s]?' (mortgaged)':'')))}};
-  side(me,'gp','gc','You give');side(tc.to,'rp','rc','You ask for');
-  const r=el('div',0,'display:flex;gap:8px;width:100%');
-  const s1=document.createElement('button');s1.textContent='SEND OFFER';s1.style.flex=1;s1.onclick=()=>{act({a:'tr',to:tc.to,gc:tc.gc,rc:tc.rc,gp:tc.gp,rp:tc.rp});tc=null;mTradeUI()};
-  const s2=document.createElement('button');s2.textContent='CANCEL';s2.className='alt';s2.style.flex=1;s2.onclick=()=>{tc=null;mTradeUI()};r.appendChild(s1);r.appendChild(s2)}
-$('mleave').onclick=()=>location.reload();
-addEventListener('keydown',e=>{if($('mono').classList.contains('hide')||e.key!=='Enter'||/INPUT|SELECT/.test(document.activeElement.tagName))return;const b=document.querySelector('#mcen button[data-p]');if(b&&!b.disabled)b.click()});
-
 /* ---------- bluff ---------- */
 const BL=(()=>{
 const RN=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'],
