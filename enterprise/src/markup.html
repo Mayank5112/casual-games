@@ -1,0 +1,21 @@
+<div id="menu"><div class="sbox">
+  <div class="hero">MAYANK ENTERPRISE</div>
+  <div class="tag2">BUY · BUILD · BANKRUPT YOUR FRIENDS · ONLINE</div>
+  <div class="lbl">Your name</div><input id="nm" class="inp" maxlength="8" autocomplete="off" placeholder="your name">
+  <button class="go" id="create">CREATE ROOM</button>
+  <div class="lbl" style="margin-top:22px">or join with a room code</div>
+  <div style="display:flex;gap:8px"><input id="jc" class="inp" maxlength="4" placeholder="CODE" autocomplete="off" style="text-transform:uppercase;letter-spacing:.4em;margin:0"><button class="go" id="join" style="margin:0;width:140px;padding:0">JOIN</button></div>
+  <div id="rooms"></div><div id="msg0"></div>
+</div></div>
+<div id="lobby"><div class="sbox">
+  <div class="hero">MAYANK ENTERPRISE</div><div class="tag2">ROOM CODE · SHARE IT</div>
+  <div class="lcode" id="lcode"></div>
+  <div id="lrows" style="margin-top:18px"></div>
+  <div id="lwait" class="tag2" style="margin:10px 0 0"></div>
+  <button class="go" id="lstart">START GAME</button>
+  <button class="go" id="lleave" style="background:#ffffff14;color:#f2f5fc;box-shadow:none;margin-top:8px;font-size:14px;padding:11px">LEAVE</button>
+</div></div>
+<div class="hud"><button id="sndBtn" title="Sound">🔊</button><button id="gleave" title="Leave">⎋</button></div>
+<div id="game"><div class="col" id="colL"></div><div id="boardwrap"><div id="board"></div><div id="tokens"></div></div><div class="col" id="colR"></div></div>
+<div id="ev"></div><div id="decide" class="ovl"></div><div id="modal" class="ovl"></div><div id="toast"></div>
+<canvas id="cf"></canvas>
