@@ -81,7 +81,7 @@ const sideOf=i=>i%10===0?'corner':i<10?'bot':i<20?'lef':i<30?'top':'rig';
 const U0=k=>k===1?0:k===11?10.55:1.55+(k-2),UW=k=>k===1||k===11?1.55:1;
 // token k of n sharing tile pos: a small grid inside the tile (percent of board)
 function tokPos(pos,k,n){const [c,r]=gridPos(pos),w=UW(c),h=UW(r),cols=n<2?1:n<5?2:3,rows=Math.ceil(n/cols),cw=w/cols,ch=h/rows,
-  s=Math.min(cw,ch,.62)*.86,cx=U0(c)+cw*(k%cols+.5),cy=U0(r)+ch*(Math.floor(k/cols)+.5),P=v=>v/12.1*100;
+  s=Math.min(cw,ch,.8)*.84,cx=U0(c)+cw*(k%cols+.5),cy=U0(r)+ch*(Math.floor(k/cols)+.5),P=v=>v/12.1*100;
   return{x:P(cx),y:P(cy),s:P(s)}}
 const SN={'Mediterranean Avenue':'Medit. Ave.','Connecticut Avenue':'Conn. Ave.','St. Charles Place':'St. Charles','Electric Company':'Electric Co.','Pennsylvania Railroad':'Penn. RR',
   'St. James Place':'St. James','Tennessee Avenue':'Tenn. Ave.','Marvin Gardens':'Marvin Gdns','North Carolina Avenue':'N. Carolina','Pennsylvania Avenue':'Penn. Ave.','Community Chest':'Comm. Chest'};
