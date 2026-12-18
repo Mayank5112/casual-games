@@ -7,12 +7,14 @@ const CCH=[['Advance to GO. Collect $200','to',0],['Bank error in your favor. Co
 const UNM=q=>Math.ceil(q[3]*11/20);
 function shuf(n){const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function mNew(id,name,pl){let mk=0;while(pl.some(p=>p.mk===mk))mk++;return{id,name,mk,pos:0,cash:1500,jail:0,goj:0,alive:true,dbl:0}}
-function mInit(){G={g:'tycoon',ph:'lobby',pl:[],o:Array(40).fill(-1),h:Array(40).fill(0),mg:Array(40).fill(0),ti:0,st:'roll',d:[1,1],rn:0,rd:false,msg:'',log:[],evs:[],auc:null,tr:null,debt:null,er:null,win:'',dk:null};mAdd(myId,myName)}
+function mInit(){G={g:'tycoon',ph:'lobby',pl:[],o:Array(40).fill(-1),h:Array(40).fill(0),mg:Array(40).fill(0),ti:0,st:'roll',d:[1,1],rn:0,rd:false,msg:'',log:[],evs:[],auc:null,tr:null,debt:null,er:null,win:'',dk:null,cfg:{timer:0},dl:0,dt:0,sig:''};mAdd(myId,myName);if(!mInit.t)mInit.t=setInterval(mTick,500)}
+const TIMERS=[0,30,45,60,90],AUC_MS=20000;
+function mSetCfg(k,v){if(!isHost||G.ph!=='lobby')return;if(k==='timer'&&TIMERS.includes(v))G.cfg.timer=v;mPush()}
 function mAdd(id,name){if(G.ph==='lobby'&&G.pl.length<6&&!G.pl.some(p=>p.id===id))G.pl.push(mNew(id,name,G.pl));mPush()}
 function mLog(t){G.msg=t;G.log.push(t);if(G.log.length>8)G.log.shift()}
 function mEv(o){G.evs.push(o)}
 function mErr(id,t){G.er=[id,t,(G.er?G.er[2]:0)+1]}
-function mStart(){if(G.ph!=='lobby'||G.pl.length<2)return;G.ph='run';G.dk={h:shuf(CH.length),c:shuf(CCH.length)};G.ti=0;G.st='roll';G.rd=false;G.log=[];mLog('Game started');mPush()}
+function mStart(){if(G.ph!=='lobby'||G.pl.length<2)return;G.ph='run';G.dk={h:shuf(CH.length),c:shuf(CCH.length)};G.ti=0;G.st='roll';G.rd=false;G.log=[];G.sig='';G.pl.forEach(p=>{p.to=0;p.afk=false});mLog('Game started');mPush()}
 function mReset(){if(!isHost||G.ph!=='over')return;const keep=G.pl.filter(p=>!p.gone);G.pl=[];keep.forEach(p=>{const n=mNew(p.id,p.name,G.pl);n.mk=p.mk;G.pl.push(n)});G.o.fill(-1);G.h.fill(0);G.mg.fill(0);G.ph='lobby';G.auc=G.tr=G.debt=null;G.win='';G.log=[];G.evs=[];mPush()}
 function mDrop(id){const i=G.pl.findIndex(p=>p.id===id);if(i<0)return;
   if(G.ph==='lobby'){G.pl.splice(i,1);mPush();return}
@@ -92,7 +94,10 @@ function mTrDo(T2){const f=G.pl[T2.f],t=G.pl[T2.t];f.cash+=T2.rc-T2.gc;t.cash+=T
   T2.gp.forEach(s=>mGive(s,T2.t));T2.rp.forEach(s=>mGive(s,T2.f));mLog('Trade done: '+f.name+' & '+t.name);mEv({k:'trade',f:T2.f,t:T2.t})}
 function mMsg(id,o){if(!o||typeof o.a!=='string')return;const pi=G.pl.findIndex(p=>p.id===id);if(pi<0)return;
   if(G.ph==='lobby'){if(o.a==='mk'&&Number.isInteger(o.k)&&o.k>=0&&o.k<MARKERS.length&&!G.pl.some((p,j)=>j!==pi&&p.mk===o.k)){G.pl[pi].mk=o.k;mPush()}return}
-  if(G.ph!=='run'||!G.pl[pi].alive)return;
+  if(G.ph!=='run')return;
+  if(o.a==='kick'&&id===myId){const v=G.pl[o.i];if(v&&v.afk&&v.alive&&v.id!==myId){mLog(v.name+' was removed (AFK)');mDrop(v.id)}return}
+  if(!G.pl[pi].alive)return;
+  G.pl[pi].to=0;G.pl[pi].afk=false;
   try{mAct(pi,o)}catch(e){}
   mDebtChk();mPush()}
 function mAct(pi,o){const p=G.pl[pi],a=o.a,s=o.s,me=pi===G.ti,err=t=>mErr(p.id,t),q=SQ[s];
@@ -131,10 +136,26 @@ function mAct(pi,o){const p=G.pl[pi],a=o.a,s=o.s,me=pi===G.ti,err=t=>mErr(p.id,t
   case'tr':{if(G.tr)break;const t=o.to;if(!Number.isInteger(t)||t===pi||!G.pl[t]||!G.pl[t].alive)break;
     const ci=x=>Number.isInteger(x)&&x>0?x:0,ai=x=>Array.isArray(x)?x.filter(n=>Number.isInteger(n)&&n>=0&&n<40).slice(0,28):[];
     const T2={f:pi,t,gc:ci(o.gc),rc:ci(o.rc),gp:ai(o.gp),rp:ai(o.rp)},e=mTrChk(T2);
-    if(e){err(e);break}G.tr=T2;mLog(p.name+' offers a trade to '+G.pl[t].name);break}
+    if(e){err(e);break}T2.dl=G.cfg.timer?Date.now()+G.cfg.timer*1000:0;G.tr=T2;mLog(p.name+' offers a trade to '+G.pl[t].name);break}
   case'tacc':{const T2=G.tr;if(!T2||T2.t!==pi)break;const e=mTrChk(T2);G.tr=null;if(e){err(e);break}mTrDo(T2);break}
   case'tdec':if(G.tr&&G.tr.t===pi){mLog(p.name+' declined the trade');G.tr=null}break;
   case'tcan':if(G.tr&&G.tr.f===pi)G.tr=null;break;
   }}
-function mBuild(){return{g:'tycoon',ph:G.ph,pl:G.pl.map(p=>[p.id,p.name,p.pos,p.cash,p.jail,p.goj,p.alive?1:0,p.mk]),o:G.o.map(v=>v<0?'x':v).join(''),h:G.h.join(''),mg:G.mg.join(''),ti:G.ti,st:G.st,d:G.d,rn:G.rn,msg:G.msg,log:G.log.slice(-5),evs:G.evs,auc:G.auc,tr:G.tr,debt:G.debt,er:G.er,win:G.win}}
-function mPush(){const m=mBuild();G.evs=[];mrender(m);send(m)}
+/* ----- turn timer (host clock) ----- */
+function mSig(){return G.ph!=='run'?'':[G.st,G.ti,G.rn,G.debt?G.debt.pi+':'+G.debt.amt:'',G.auc?G.auc.s+':'+G.auc.bid+':'+G.auc.lead:''].join('|')}
+function mDeadline(){const T0=G.cfg.timer*1000;if(G.ph!=='run'||!T0){G.dl=0;G.dt=0;G.sig='';return}
+  const s=mSig();if(s===G.sig)return;G.sig=s;
+  const d=G.st==='debt'?3*T0:G.st==='auction'?Math.min(T0,AUC_MS):G.st==='move'?0:T0;G.dt=d;G.dl=d?Date.now()+d:0}
+function mTimeout(){const st=G.st,p=G.pl[G.ti];
+  if(st==='auction'&&G.auc){const A=G.auc;G.pl.forEach((q,i)=>{if(q.alive&&i!==A.lead&&!A.out.includes(i))A.out.push(i)});mLog('Auction time is up');mAucChk();return}
+  const w=st==='debt'&&G.debt?G.pl[G.debt.pi]:p;w.to=(w.to||0)+1;if(w.to>=3&&!w.afk){w.afk=true;mLog(w.name+' is AFK')}
+  if(st==='roll'){mLog(p.name+' ran out of time: auto-roll');mRoll(G.ti)}
+  else if(st==='buy'){mLog(p.name+' ran out of time: property goes to auction');mAucStart(p.pos)}
+  else if(st==='end'){mLog(p.name+' ran out of time');mNext()}
+  else if(st==='debt'&&G.debt){mLog(w.name+' ran out of time to pay');mBust(G.debt.pi,G.debt.to)}}
+function mTick(){if(!G||G.ph!=='run')return;const now=Date.now();let ch=false;
+  if(G.tr&&G.tr.dl&&now>=G.tr.dl){mLog('Trade offer expired');G.tr=null;ch=true}
+  if(G.dl&&now>=G.dl){G.dl=0;G.sig='';try{mTimeout()}catch(e){}mDebtChk();ch=true}
+  if(ch)mPush()}
+function mBuild(){return{g:'tycoon',ph:G.ph,pl:G.pl.map(p=>[p.id,p.name,p.pos,p.cash,p.jail,p.goj,p.alive?1:0,p.mk,p.afk?1:0]),o:G.o.map(v=>v<0?'x':v).join(''),h:G.h.join(''),mg:G.mg.join(''),ti:G.ti,st:G.st,d:G.d,rn:G.rn,msg:G.msg,log:G.log.slice(-5),evs:G.evs,auc:G.auc,tr:G.tr,debt:G.debt,er:G.er,win:G.win,cfg:G.cfg,tl:G.dl?Math.max(0,G.dl-Date.now()):0,tt:G.dt,trl:G.tr&&G.tr.dl?Math.max(0,G.tr.dl-Date.now()):0}}
+function mPush(){mDeadline();const m=mBuild();G.evs=[];mrender(m);send(m)}

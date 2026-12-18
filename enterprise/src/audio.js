@@ -17,6 +17,8 @@ const SFX={
   card:()=>{tone(330,.12,'triangle',.07,330);noise(.08,.04)},
   buy:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.16,'triangle',.07,0,i*.07))},
   jail:()=>{tone(200,.5,'sawtooth',.06,-120);tone(150,.5,'square',.04,-80,.15)},
+  turn:()=>{tone(784,.12,'sine',.06);tone(1175,.18,'sine',.06,0,.12)},
+  warn:()=>tone(880,.06,'square',.03),
   win:()=>{[523,659,784,1047,1319,1568].forEach((f,i)=>tone(f,.35,'triangle',.09,0,i*.12))}
 };
 const sfx=n=>SFX[n]&&SFX[n]();

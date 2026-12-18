@@ -29,10 +29,12 @@ function onMsg(m){
 function drawLobby(m){
   $('lcode').textContent=room;
   $('lrows').innerHTML=m.pl.map((p,i)=>`<div class="srow" style="--pc:${COLORS[i]}"><div class="snum">${i+1}</div><div class="lname">${esc(p[1])}${p[0]===myId?' (you)':''}</div>${p[0]===myId?`<div class="mk">${MARKERS.map((mk,k)=>{const taken=m.pl.some((q,j)=>j!==i&&q[7]===k);return `<button class="mkb ${p[7]===k?'sel':''} ${taken?'tk':''}" data-m="${k}">${mk}</button>`}).join('')}</div>`:`<div class="disc" style="--pc:${COLORS[i]}">${MARKERS[p[7]]}</div>`}</div>`).join('');
+  const lt=$('ltimer');lt.value=String(m.cfg?m.cfg.timer:0);lt.disabled=!isHost;
   $('lstart').style.display=isHost?'':'none';$('lstart').disabled=m.pl.length<2;
   $('lwait').textContent=isHost?m.pl.length+'/6 players (need 2+)':'waiting for host to start ('+m.pl.length+'/6)'}
 $('lrows').onclick=e=>{const b=e.target.closest('.mkb');if(b)act({a:'mk',k:+b.dataset.m})};
 $('lstart').onclick=()=>{if(isHost)mStart()};
+$('ltimer').onchange=e=>{if(isHost)mSetCfg('timer',+e.target.value)};
 $('create').onclick=()=>connect(true);$('join').onclick=()=>connect(false,$('jc').value);
 $('jc').addEventListener('keydown',e=>{if(e.key==='Enter')$('join').click()});
 $('nm').value=localStorage.tname||'';
@@ -72,7 +74,7 @@ function buildBoard(){
     else el.innerHTML=`<div class="tb"><div class="ti">${t.ico}</div><div class="tn">${bn(t)}</div>${t.amt?`<div class="tp">${fmt(t.amt)}</div>`:''}</div>`;
     bd.appendChild(el)});
   const ce=document.createElement('div');ce.className='center';
-  ce.innerHTML=`<div class="logo">MAYANK ENTERPRISE</div><div class="turn" id="turn"></div>
+  ce.innerHTML=`<div class="logo">MAYANK ENTERPRISE</div><div class="turn" id="turn"></div><div id="tmr" aria-live="off"></div>
    <div class="dice" id="dice">${[0,1].map(k=>`<div class="cube" id="cube${k}">${cubeFaces()}</div>`).join('')}</div>
    <div id="msg"></div><div id="actions"></div><div id="feed"></div>`;
   bd.appendChild(ce);setCube(0,1,true);setCube(1,1,true);boardBuilt=true;mobMode=null;layout()}
@@ -85,10 +87,11 @@ function renderBoard(m){
 function handHTML(m,i){const p=m.pl[i];
   return T.filter(t=>ownerOf(m,t.i)===i).map(t=>`<div class="mc" data-i="${t.i}" style="--g:${GCOL[t.group]};${mgOf(m,t.i)?'opacity:.4':''}"><i></i><b>${t.name}</b><s>${houseU(hsOf(m,t.i))}</s></div>`).join('')
     +Array.from({length:p[5]},()=>'<div class="mc jc"><i style="background:#92400e"></i><b>GET OUT OF JAIL</b><s></s></div>').join('')}
-function panelHTML(m,i){const p=m.pl[i],cur=m.ph==='run'&&i===m.ti,out=!p[6],cards=handHTML(m,i);
+function panelHTML(m,i){const p=m.pl[i],cur=m.ph==='run'&&i===m.ti,out=!p[6],cards=handHTML(m,i),afk=p[8]&&!out;
+  const st=[out?'BANKRUPT':cur?'ON TURN':'',p[4]&&!out?'IN JAIL':'',afk?'AFK':''].filter(Boolean).join(' · '),disc=`<div class="disc">${mkOf(m,i)}</div>`;
   return `<div class="pp ${cur?'act':''} ${out?'out':''}" id="pp${i}" style="--pc:${COLORS[i]}">
-    <div class="ph"><div class="disc">${mkOf(m,i)}</div><div><div class="pn">${esc(p[1])}${p[0]===myId?' (you)':''}</div><div class="cash" id="cash${i}">${fmt(shown[i]!==undefined?shown[i]:p[3])}</div></div>
-    <div class="st">${out?'BANKRUPT':cur?'ON TURN':''}${p[4]&&!out?(cur?' · ':'')+'IN JAIL':''}</div></div><div class="hand">${cards}</div></div>`}
+    <div class="ph">${cur&&m.tt?`<div class="ring">${disc}</div>`:disc}<div><div class="pn">${esc(p[1])}${p[0]===myId?' (you)':''}</div><div class="cash" id="cash${i}">${fmt(shown[i]!==undefined?shown[i]:p[3])}</div></div>
+    <div class="st">${st}</div>${afk&&isHost&&p[0]!==myId?`<button class="kick" data-k="${i}">remove</button>`:''}</div><div class="hand">${cards}</div></div>`}
 function renderPanels(m){const L=isMob()?m.pl.length:Math.ceil(m.pl.length/2),ix=m.pl.map((_,i)=>i);
   $('colL').innerHTML=ix.slice(0,L).map(i=>panelHTML(m,i)).join('');$('colR').innerHTML=ix.slice(L).map(i=>panelHTML(m,i)).join('')}
 function cashFx(m){m.pl.forEach((p,i)=>{const c=p[3];
@@ -149,7 +152,7 @@ function renderCenter(m){const me=meIdx(m),P=m.pl[m.ti],mine=me===m.ti,box=$('ac
     if(me===d.pi){B('Declare bankruptcy',()=>act({a:'bk'}));msg+=' — mortgage or sell via Manage'}}
   else if(st==='buy')msg=esc(P[1])+' is deciding to buy';
   else if(st==='auction')msg='Auction in progress';
-  if(m.tr){const T2=m.tr;msg=trText(m,T2);
+  if(m.tr){const T2=m.tr;msg=trText(m,T2)+'<span id="trleft"></span>';
     if(T2.t===me){B('Accept',()=>act({a:'tacc'}),1);B('Decline',()=>act({a:'tdec'}))}else if(T2.f===me)B('Cancel offer',()=>act({a:'tcan'}))}
   if(me>=0&&m.pl[me][6]){B('Manage',()=>{modal='manage';mgDraw()});B('Trade',()=>openTrade(),0,m.tr||m.auc||m.pl.filter(p=>p[6]).length<2)}
   $('msg').innerHTML=msg;
@@ -158,23 +161,48 @@ function renderCenter(m){const me=meIdx(m),P=m.pl[m.ti],mine=me===m.ti,box=$('ac
 /* ----- decision overlay: buy / auction / winner ----- */
 function renderDecide(m){
   if(Date.now()<uiHold){clearTimeout(decTimer);decTimer=setTimeout(()=>renderDecide(curM),uiHold-Date.now()+30);return}
-  const el=$('decide');let key='';
-  if(m.ph==='over')key='win';else if(m.st==='buy')key='buy'+m.pl[m.ti][2]+'_'+m.ti;else if(m.st==='auction'&&m.auc)key='auc'+m.auc.s;
-  if(!key){el.classList.remove('on');el.innerHTML='';decKey='';return}
-  const me=meIdx(m),P=m.pl[m.ti];
-  if(key!==decKey){decKey=key;
+  const el=$('decide'),ban=$('dban'),me=meIdx(m),P=m.pl[m.ti];let key='';
+  if(m.ph==='over')key='win';else if(m.st==='buy')key=(me===m.ti?'buy':'watch')+P[2]+'_'+m.ti;else if(m.st==='auction'&&m.auc)key='auc'+m.auc.s;
+  if(key.startsWith('watch')){const t=T[P[2]];ban.innerHTML=`🏷️ <b>${esc(P[1])}</b> is deciding on <u data-d="${t.i}">${esc(t.name)}</u> — ${fmt(t.price)}`;ban.classList.add('on')}
+  else ban.classList.remove('on');
+  if(!key||key.startsWith('watch')){el.classList.remove('on','dock');el.innerHTML='';decKey='';return}
+  if(key!==decKey){decKey=key;el.classList.toggle('dock',key[0]==='a');
     if(key==='win'){sfx('win');confetti();el.innerHTML=`<div class="stage"><div class="card ev gold" style="min-height:420px"><div class="ei">🏆</div><h2>${esc(m.win)} wins!</h2><p>Last enterprise standing</p></div><div class="cbtns" id="dbtns"></div></div>`}
-    else{const s=key[0]==='b'?P[2]:m.auc.s;el.innerHTML=`<div class="stage"><div class="cardwrap">${deedHTML(T[s],key[0]==='b'?mkOf(m,m.ti)+' '+esc(P[1])+' — AVAILABLE':'AUCTION')}</div><div id="dinfo" class="dinfo"></div><div class="cbtns" id="dbtns"></div></div>`;sfx('card')}
+    else if(key[0]==='b'){el.innerHTML=`<div class="stage"><div class="cardwrap">${deedHTML(T[P[2]],mkOf(m,m.ti)+' '+esc(P[1])+' — AVAILABLE')}</div><div id="dinfo" class="dinfo"></div><div class="cbtns" id="dbtns"></div></div>`;sfx('card')}
+    else{const t=T[m.auc.s];el.innerHTML=`<div class="aucp" role="dialog" aria-label="Auction"><div class="aucd"><i style="background:${GCOL[t.group]}"></i><b>${esc(t.name)}</b><span>list price ${fmt(t.price)}</span></div>
+      <div class="aucm"><div class="auch">🔨 AUCTION</div><div id="dinfo" class="aucb"></div><div class="aucbar"><i id="aucbar"></i></div><div class="cbtns" id="dbtns"></div>
+      <div class="aucc" id="aucc"><input id="aucv" type="number" inputmode="numeric" min="1" placeholder="your bid"><button class="btn" id="aucgo">Bid</button></div></div></div>`;
+      $('aucgo').onclick=()=>{const v=parseInt($('aucv').value,10);if(v>0){act({a:'bid',v});$('aucv').value=''}};
+      $('aucv').onkeydown=e=>{if(e.key==='Enter'){e.stopPropagation();$('aucgo').click()}};sfx('card')}
     el.classList.add('on')}
   const bx=$('dbtns');bx.innerHTML='';const di=$('dinfo');
   const B=(label,fn,pri,dis)=>{const b=document.createElement('button');b.className='btn'+(pri?' pri':'');b.textContent=label;b.onclick=fn;if(pri)b.dataset.p=1;b.disabled=!!dis;bx.appendChild(b)};
   if(key==='win'){if(isHost)B('Play again',mReset,1);else{const d=document.createElement('div');d.className='dinfo';d.textContent='waiting for host...';bx.appendChild(d)}B('Leave',()=>location.reload());return}
-  if(key[0]==='b'){const t=T[P[2]];
-    if(me===m.ti){di.textContent='';B('Buy for '+fmt(t.price),()=>act({a:'buy'}),1,P[3]<t.price);B('Auction',()=>act({a:'auc'}))}
-    else di.textContent=P[1]+' is deciding...'}
-  else{const A=m.auc;di.textContent='Bid '+fmt(A.bid)+(A.lead>=0?' by '+m.pl[A.lead][1]:' — no bids yet');
-    if(me>=0&&m.pl[me][6]&&!A.out.includes(me)){[10,50,100].forEach((n,k)=>B('Bid '+fmt(A.bid+n),()=>act({a:'bid',v:A.bid+n}),k===0,A.bid+n>m.pl[me][3]));B('Pass',()=>act({a:'pass'}))}
-    else{const d=document.createElement('div');d.className='dinfo';d.textContent=me>=0?'you passed':'watching';bx.appendChild(d)}}}
+  if(key[0]==='b'){const t=T[P[2]];di.textContent=P[3]<t.price?'Not enough cash: mortgage or sell in Manage, or auction it':'';
+    B('Buy for '+fmt(t.price),()=>act({a:'buy'}),1,P[3]<t.price);B('Auction',()=>act({a:'auc'}));B('Manage',()=>{modal='manage';mgDraw()});return}
+  const A=m.auc,can=me>=0&&m.pl[me][6]&&!A.out.includes(me);
+  di.innerHTML=A.lead>=0?`Current bid <b>${fmt(A.bid)}</b> · ${mkOf(m,A.lead)} ${esc(m.pl[A.lead][1])}${A.lead===me?' (you)':''}`:'No bids yet';
+  $('aucc').style.display=can?'':'none';
+  if(can){[10,50,100].forEach((n,k)=>B('+'+n+' → '+fmt(A.bid+n),()=>act({a:'bid',v:A.bid+n}),k===0,A.bid+n>m.pl[me][3]));B('Pass',()=>act({a:'pass'}))}
+  else{const d=document.createElement('div');d.className='aucs';d.textContent=me>=0&&m.pl[me][6]?'you passed':'watching';bx.appendChild(d)}}
+$('dban').onclick=e=>{const d=e.target.closest('[data-d]');if(d&&!modal)viewDeed(+d.dataset.d)};
+document.addEventListener('click',e=>{const k=e.target.closest('.kick');if(k&&isHost){e.stopPropagation();mMsg(myId,{a:'kick',i:+k.dataset.k})}},true);
+
+/* ----- timers on screen and the "your turn" moment ----- */
+let tEnd=0,tTot=0,trEnd=0,warned=0,wasMyTurn=false,ft=null;
+function flashTitle(){if(ft)return;let k=0;ft=setInterval(()=>{document.title=(k++%2)?'🔔 Your turn!':'Mayank Enterprise'},900)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ft){clearInterval(ft);ft=null;document.title='Mayank Enterprise'}});
+function timerSync(m){const now=performance.now();tTot=m.tt||0;const e=m.tl?now+m.tl:0;if(Math.abs(e-tEnd)>400)tEnd=e;trEnd=m.trl?now+m.trl:0;
+  const me=meIdx(m),myTurn=m.ph==='run'&&me>=0&&m.ti===me&&m.st==='roll';
+  if(myTurn&&!wasMyTurn){setTimeout(()=>sfx('turn'),Math.max(0,uiHold-Date.now()));try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}if(document.hidden)flashTitle()}
+  wasMyTurn=myTurn}
+function myDecision(m){const me=meIdx(m);if(me<0)return false;if(m.st==='debt')return m.debt&&m.debt.pi===me;if(m.st==='auction')return m.auc&&!m.auc.out.includes(me);return m.ti===me}
+setInterval(()=>{const m=curM;if(!m||m.ph!=='run')return;const now=performance.now(),left=tEnd?Math.max(0,tEnd-now):0;
+  const ring=document.querySelector('.pp.act .ring');if(ring)ring.style.setProperty('--p',tTot&&tEnd?(left/tTot).toFixed(3):0);
+  const tm=$('tmr');if(tm){tm.textContent=tEnd?'⏱ '+Math.ceil(left/1000)+'s':'';tm.classList.toggle('low',!!tEnd&&left<10000)}
+  const ab=$('aucbar');if(ab)ab.style.transform='scaleX('+(tEnd&&tTot?left/tTot:1).toFixed(3)+')';
+  const tr=$('trleft');if(tr)tr.textContent=trEnd?' · expires in '+Math.ceil(Math.max(0,trEnd-now)/1000)+'s':'';
+  if(tEnd&&left>0&&left<5000&&warned!==tEnd&&myDecision(m)){warned=tEnd;sfx('warn')}},250);
 
 /* ----- modals: manage, deed, trade ----- */
 function closeModal(){modal=null;tc=null;const el=$('modal');el.classList.remove('on');el.innerHTML=''}
@@ -228,7 +256,7 @@ function mrender(m){curM=m;
   let mv=0;m.pl.forEach((p,i)=>{if(dpos[i]!==undefined&&dpos[i]!==p[2]){const d=(p[2]-dpos[i]+40)%40;if(d<=12)mv=Math.max(mv,d)}});
   delay+=mv*175;uiHold=Math.max(uiHold,Date.now()+delay);
   m.evs.forEach((e,k)=>{const h=evHTML(m,e);if(h)evPush(h[0],h[1],k===0?delay:0,h[2])});
-  cashFx(m);renderPanels(m);renderBoard(m);syncTokens(m);renderCenter(m);renderDecide(m);
+  timerSync(m);cashFx(m);renderPanels(m);renderBoard(m);syncTokens(m);renderCenter(m);renderDecide(m);
   if(modal==='manage')mgDraw();
   if(modal==='trade'&&(m.tr||m.auc||m.ph!=='run'))closeModal()}
 $('sndBtn').onclick=()=>{muted=!muted;$('sndBtn').textContent=muted?'🔇':'🔊'};
