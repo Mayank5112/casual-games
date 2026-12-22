@@ -336,9 +336,9 @@ const rounds = (g, n) => { for (let k = 0; k < n; k++) { const L = g.G.pl.map((p
   G.ti = 0; G.st = 'roll'; const c1 = G.pl[1].cash;
   g.act(0, { a: 'mfine', t: 1 }); g.act(0, { a: 'mfine', t: 2 });
   eq([c1 - G.pl[1].cash, G.pl[2].cash], [200, 1500], "Mayor's Fine: one per round");
-  g.act(0, { a: 'meo', k: 'rc', s: 7 }); eq(G.pol.length, 1, 'Executive Order starts a policy');
+  g.act(0, { a: 'meo', k: 'rc', s: 6 }); eq(G.pol.length, 1, 'Executive Order starts a policy');
   g.act(0, { a: 'meo', k: 'gv' }); eq(G.pol.length, 1, 'Executive Order once a term');
-  G.ti = 1; G.st = 'roll'; G.pl[1].pos = 4; g.env.dice.push(1, 2); const c2 = G.pl[1].cash; g.act(1, { a: 'roll' });
+  G.ti = 1; G.st = 'roll'; G.pl[1].pos = 3; g.env.dice.push(1, 2); const c2 = G.pl[1].cash; g.act(1, { a: 'roll' });
   eq(G.pl[1].cash - c2, 200, 'Road Construction pays the player landing on it');
   rounds(g, 3); eq(G.pol.length, 0, 'policy ends after its rounds');
   g.restore() }
