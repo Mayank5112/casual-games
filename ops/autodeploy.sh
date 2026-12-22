@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs on the server every minute (casual-games-deploy.timer).
-# Deploys whatever is on GitHub's main branch: pages right away, the relay only when no room is open.
+# Runs on the server when you run deploy.sh.
+# Deploys main: pages right away, the relay only when no room is open (it checks again every minute until then).
 set -eu
 REPO=/opt/casual-games
 WEB=/var/www/html
@@ -29,17 +29,18 @@ if [ "$new" != "$(cat "$ST/deployed" 2>/dev/null || true)" ] && [ "$new" != "$(c
   install -m 755 ops/autodeploy.sh /usr/local/bin/casual-games-deploy.new && mv -f /usr/local/bin/casual-games-deploy.new /usr/local/bin/casual-games-deploy
 fi
 
-# relay: swap only between games, retried every minute until the server is empty
+# relay: swap only between games; while rooms are open, check again in a minute
+retry() { echo "relay update waiting: $1"; systemd-run -q --on-active=60 --unit=casual-games-retry --timer-property=RemainAfterElapse=no /usr/bin/systemctl start casual-games-deploy.service 2>/dev/null || true; exit 0; }
 if ! cmp -s server/server.py "$RELAY"; then
   if ! python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" server/server.py; then
     echo "server.py has a syntax error, relay not changed"; exit 0
   fi
   busy=$(curl -sf http://127.0.0.1:8002/api/busy || true)
   if [ -n "$busy" ]; then
-    [ "$busy" = '{"rooms": 0}' ] || { echo "relay update waiting: $busy"; exit 0; }
+    [ "$busy" = '{"rooms": 0}' ] || retry "$busy"
   else
     # relay without /api/busy (older version): it can only show public rooms
-    [ "$(curl -sf http://127.0.0.1:8002/api/rooms || true)" = "[]" ] || { echo "relay update waiting: rooms open"; exit 0; }
+    [ "$(curl -sf http://127.0.0.1:8002/api/rooms || true)" = "[]" ] || retry "rooms open"
   fi
   cp -p "$RELAY" "$RELAY.prev"
   put server/server.py "$RELAY"
