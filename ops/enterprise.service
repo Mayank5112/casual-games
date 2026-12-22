@@ -1,0 +1,20 @@
+[Unit]
+Description=Mayank Enterprise game server
+After=network.target
+
+[Service]
+User=enterprise
+Environment=PORT=8003
+Environment=DATA=/var/lib/enterprise/rooms.json
+Environment=SRC=/opt/enterprise/src
+ExecStart=/usr/bin/node /opt/enterprise/server/server.js
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/enterprise
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

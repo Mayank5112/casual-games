@@ -2,3 +2,4 @@ review/
 node_modules/
 enterprise/dist/
 test-results/
+enterprise/server/rooms.json

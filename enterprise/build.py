@@ -2,7 +2,7 @@
 import os, re
 D = os.path.dirname(os.path.abspath(__file__))
 src = lambda f: open(os.path.join(D, 'src', f), encoding='utf-8').read()
-JS = ['data.js', 'audio.js', 'cube.js', 'cards.js', 'conf.js', 'engine.js', 'client.js']
+JS = ['data.js', 'rules.js', 'audio.js', 'cube.js', 'cards.js', 'conf.js', 'social.js', 'client.js']  # the rules engine runs on the server (server/engine.js)
 html = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<title>Mayank Enterprise</title><style>' + src('style.css') + '</style>\n</head>\n<body>\n'

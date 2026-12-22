@@ -1,10 +1,12 @@
 #!/bin/sh
 # Runs on the server when you run deploy.sh.
-# Deploys main: pages right away, the relay only when no room is open (it checks again every minute until then).
+# Deploys main: the Enterprise game server and pages right away (games are saved to disk and players reconnect),
+# the hub relay only when no room is open (it checks again every minute until then).
 set -eu
 REPO=/opt/casual-games
 WEB=/var/www/html
 RELAY=/opt/racer/server.py
+ENG=/opt/enterprise
 ST=/var/lib/casual-games
 mkdir -p "$ST"
 cd "$REPO"
@@ -13,12 +15,30 @@ git fetch -q origin main
 new=$(git rev-parse origin/main)
 put() { install -m 644 "$1" "$2.new" && mv -f "$2.new" "$2"; }
 
+# Enterprise game server: swap the files, restart, roll back if it does not come up
+EFILES="server/server.js server/engine.js src/data.js src/rules.js"
+engine_update() {
+  systemctl cat enterprise >/dev/null 2>&1 || { echo "game server not installed: run ops/install.sh"; return 1; }
+  ch=0; for f in $EFILES; do cmp -s "enterprise/$f" "$ENG/$f" || ch=1; done
+  [ $ch = 1 ] || return 0
+  for f in $EFILES; do node --check "enterprise/$f" || { echo "$f does not parse, game server not changed"; return 1; }; done
+  for f in $EFILES; do [ -f "$ENG/$f" ] && cp -p "$ENG/$f" "$ENG/$f.prev"; put "enterprise/$f" "$ENG/$f"; done
+  systemctl restart enterprise; sleep 2
+  if systemctl is-active -q enterprise && curl -sf http://127.0.0.1:8003/api/rooms >/dev/null; then echo "game server updated"; return 0; fi
+  for f in $EFILES; do [ -f "$ENG/$f.prev" ] && put "$ENG/$f.prev" "$ENG/$f"; done
+  systemctl restart enterprise; echo "new game server did not start, rolled back"; return 1
+}
+
 if [ "$new" != "$(cat "$ST/deployed" 2>/dev/null || true)" ] && [ "$new" != "$(cat "$ST/failed" 2>/dev/null || true)" ]; then
   git reset -q --hard "$new"
   if python3 enterprise/build.py >/dev/null && [ "$(wc -c < enterprise/dist/enterprise.html)" -gt 50000 ]; then
     put hub/index.html "$WEB/index.html"
     put hub/places.json "$WEB/places.json"
-    put enterprise/dist/enterprise.html "$WEB/enterprise.html"
+    if engine_update; then
+      put enterprise/dist/enterprise.html "$WEB/enterprise.html"
+    else
+      echo "Enterprise page not changed (its game server did not update)"
+    fi
     echo "$new" > "$ST/deployed"
     echo "deployed pages at $new"
   else

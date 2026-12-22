@@ -1,11 +1,11 @@
 <div id="menu"><div class="sbox">
   <div class="hero">MAYANK ENTERPRISE</div>
   <div class="tag2">BUY · BUILD · BANKRUPT YOUR FRIENDS · ONLINE</div>
-  <div class="lbl">Your name</div><input id="nm" class="inp" maxlength="12" autocomplete="off" placeholder="your name">
+  <div class="lbl">Your name</div><div style="display:flex;gap:8px"><button id="mav" class="avpick" title="Choose your avatar" aria-label="Choose your avatar"></button><input id="nm" class="inp" maxlength="12" autocomplete="off" placeholder="your name" style="margin:0"></div>
   <button class="go" id="create">CREATE ROOM</button>
   <div class="lbl" style="margin-top:22px">or join with a room code</div>
   <div style="display:flex;gap:8px"><input id="jc" class="inp" maxlength="4" placeholder="CODE" autocomplete="off" style="text-transform:uppercase;letter-spacing:.4em;margin:0"><button class="go" id="join" style="margin:0;width:140px;padding:0">JOIN</button></div>
-  <div id="rooms"></div><div id="msg0"></div>
+  <div id="rooms"></div><div id="msg0"></div><button class="btn" id="lookBtn" style="margin:14px auto 0;display:block">🎨 Customize avatar, dice & board</button>
 </div></div>
 <div id="lobby"><div class="sbox">
   <div class="hero">MAYANK ENTERPRISE</div><div class="tag2">ROOM CODE · SHARE IT</div>
@@ -20,6 +20,10 @@
   <div class="lset"><label for="ljp">Free Parking jackpot</label><input type="checkbox" id="ljp" data-k="jp"></div>
   <div class="lset"><label for="ldgo">Double salary on exact GO</label><input type="checkbox" id="ldgo" data-k="dgo"></div>
   <div class="lset"><label for="lsav">Savings account (25% per lap)</label><input type="checkbox" id="lsav" data-k="sav"></div>
+  <div class="lset"><label for="lach">Achievements</label><input type="checkbox" id="lach" data-k="ach"></div>
+  <div class="lset"><label for="lmayor">Mayor (poorest player gets powers)</label><input type="checkbox" id="lmayor" data-k="mayor"></div>
+  <div class="lset"><label for="lmayx">Mayor's Fine & Executive Orders</label><input type="checkbox" id="lmayx" data-k="mayx"></div>
+  <div class="lset"><label for="lmyst">Mystery Properties</label><input type="checkbox" id="lmyst" data-k="myst"></div>
   <div class="lset"><label for="lrx">Emoji reactions</label><input type="checkbox" id="lrx" data-k="rx"></div>
   <div class="lset"><label for="lpriv">Private room (not listed)</label><input type="checkbox" id="lpriv" data-k="priv"></div>
   </details>
@@ -27,6 +31,6 @@
   <button class="go" id="lstart">START GAME</button>
   <button class="go ghost" id="lleave">LEAVE</button>
 </div></div>
-<div id="game"><div class="col" id="colL"></div><div id="boardwrap"><div id="board"></div><div id="tokens"></div></div><div class="side"><div class="hud"><span id="hcode"></span><span id="gtime"></span><button id="logBtn" title="Game log" aria-label="Game log">📜</button><button id="rxBtn" title="React" aria-label="Emoji reactions">😀</button><button id="sndBtn" title="Sound" aria-label="Sound on/off">🔊</button><button id="gleave" title="Leave" aria-label="Leave game">⎋</button></div><div class="col" id="colR"></div></div><div id="mbar"></div></div>
+<div id="game"><div class="col" id="colL"></div><div id="boardwrap"><div id="board"></div><div id="tokens"></div></div><div class="side"><div class="hud"><span id="hcode"></span><span id="gtime"></span><button id="statsBtn" title="Statistics" aria-label="Statistics">📊</button><button id="mayorBtn" title="City Hall" aria-label="Mayor and city policies">🏛️</button><button id="logBtn" title="Game log" aria-label="Game log">📜</button><button id="lookBtn2" title="Customize" aria-label="Customize">🎨</button><button id="rxBtn" title="React" aria-label="Emoji reactions">😀</button><button id="sndBtn" title="Sound" aria-label="Sound on/off">🔊</button><button id="gleave" title="Leave" aria-label="Leave game">⎋</button></div><div class="col" id="colR"></div></div><div id="mbar"></div></div>
 <div id="dban" role="status"></div><div id="ev"></div><div id="decide" class="ovl"></div><div id="modal" class="ovl"></div><div id="toast"></div><div id="rxbar" role="menu"></div><div id="rcov" class="ovl"><div class="rcbox"><div class="spin"></div><b id="rct">Reconnecting…</b><small id="rcs"></small><button class="btn" id="rcleave">Leave game</button></div></div>
 <canvas id="cf"></canvas>

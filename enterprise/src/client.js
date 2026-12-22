@@ -1,15 +1,17 @@
 /* ---------- client ---------- */
-const API="/a-api";let rollCount=0;
+const API="/e-api";let rollCount=0;
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let es=null,isHost=false,myId='',room='',myName='',G=null,curM=null,modal=null,tc=null,boardBuilt=false,rnSeen=null,errSeq=null,decKey='',uiHold=0,decTimer=null;
+let es=null,myId='',room='',tok='',myName='',curM=null,modal=null,tc=null,boardBuilt=false,rnSeen=null,errSeq=null,decKey='',uiHold=0,decTimer=null;
 const dpos=[],target=[],tAnim=[],shown=[],prevCash=[];
 const GN={dblue:'deep blue',lblue:'light blue',station:'railroads',util:'utilities'};
 const ownerOf=(m,i)=>m.o[i]==='x'?-1:+m.o[i],hsOf=(m,i)=>+m.h[i],mgOf=(m,i)=>+m.mg[i];
 const meIdx=m=>m.pl.findIndex(p=>p[0]===myId);
 const mkOf=(m,i)=>MARKERS[m.pl[i][7]];
 const houseU=h=>h===5?'<u class="H"></u>':'<u></u>'.repeat(h);
-function send(o){if(!room)return;fetch(API+'/up?room='+room+'&id='+myId,{method:'POST',body:JSON.stringify(o),keepalive:true}).catch(()=>{})}
-function act(o){if(isHost)mMsg(myId,o);else send(o)}
+// every action carries a rising number: the server ignores one it has already seen (double taps, retries)
+let seq=Date.now();
+const amOwner=()=>!!curM&&curM.own===myId;
+function act(o){if(!room||!tok)return;o.q=++seq;fetch(API+'/act?room='+room+'&tok='+encodeURIComponent(tok),{method:'POST',body:JSON.stringify(o),keepalive:true}).catch(()=>{})}
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
 function showScr(id){['menu','lobby'].forEach(k=>$(k).style.display=k===id?'grid':'none');$('game').style.display=id==='game'?'grid':'none'}
 /* ----- connection: seat token in sessionStorage, reconnect with backoff ----- */
@@ -21,29 +23,23 @@ let retry=0,leaving=false;
 function showRc(t,s){$('rct').textContent=t;$('rcs').textContent=s||'';$('rcov').classList.add('on')}
 function hideRc(){$('rcov').classList.remove('on')}
 function home(msg){leaving=true;if(es)es.close();es=null;sessClear();if(msg)alert(msg);location.href=location.pathname}
-function leaveGame(){leaving=true;if(room&&myId)send({_bye:1});sessClear();setTimeout(()=>location.href=location.pathname,200)}
+function leaveGame(){leaving=true;act({a:'bye'});sessClear();setTimeout(()=>location.href=location.pathname,200)}
 function connect(host,code,resume){
   if(!resume){myName=cleanName($('nm').value)||'Player';localStorage.tname=myName;$('nm').value=myName;
     if(!host&&!/^[A-Za-z]{4}$/.test(code||'')){$('msg0').textContent='Enter the 4 letter room code';return}}
   if(es)es.close();
-  const q=resume?'room='+resume.room+'&tok='+encodeURIComponent(resume.tok):(host?'host=1&g=tycoon&priv=1':'room='+encodeURIComponent(code.toUpperCase()))+'&name='+encodeURIComponent(myName);
-  es=new EventSource(API+'/room/stream?'+q+'&rc=1');
+  const q=resume?'room='+resume.room+'&tok='+encodeURIComponent(resume.tok):(host?'create=1':'room='+encodeURIComponent(code.toUpperCase()))+'&name='+encodeURIComponent(myName)+'&av='+PROF.av;
+  es=new EventSource(API+'/stream?'+q);
   es.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}onMsg(m)};
   es.onerror=()=>{if(es)es.close();es=null;if(leaving)return;if(!sessGet()){$('msg0').textContent='Could not connect, try again';hideRc();return}reconnect()}}
 function reconnect(){const s=sessGet();if(!s){home();return}
-  if(!$('rcov').classList.contains('on')||$('rct').textContent!=='Host disconnected')showRc('Reconnecting…','Hold on, getting your seat back');
-  const d=Math.min(8000,1000*2**retry++);clearTimeout(reconnect.t);reconnect.t=setTimeout(()=>connect(s.host,s.room,s),d)}
-function restoreG(){try{const g=JSON.parse(sessionStorage.eg||'null');if(!g||g.g!=='tycoon')return false;G=g;G.sig='';if(!mInit.t)mInit.t=setInterval(mTick,500);return true}catch(e){return false}}
+  showRc('Reconnecting…','Hold on, getting your seat back');
+  const d=Math.min(8000,1000*2**retry++);clearTimeout(reconnect.t);reconnect.t=setTimeout(()=>connect(false,s.room,s),d)}
 function onMsg(m){
   if(m.err){if(es)es.close();es=null;if(m.err==='Seat expired'){home('Your seat has expired: the game went on without you');return}hideRc();sessClear();$('msg0').textContent=m.err;return}
-  if(m.hello){const s=sessGet(),back=!!(s&&s.room===m.hello.room);myId=m.hello.id;room=m.hello.room;isHost=m.hello.host;retry=0;hideRc();
-    sessSet({room,tok:m.hello.tok||(s&&s.tok),host:isHost,name:myName});$('hcode').textContent=room;
-    if(isHost){if(back&&restoreG())mPush();else mInit()}return}
-  if(m.ev==='closed'){home('The room was closed');return}
-  if(m.ev==='kicked'){home('The host removed you from the room');return}
-  if(m.ev==='hostoff'){showRc('Host disconnected','Waiting up to '+m.s+' s for them to come back…');return}
-  if(m.ev==='hoston'){hideRc();return}
-  if(isHost){if(m.ev==='join')mAdd(m.id,m.name);else if(m.ev==='leave')mDrop(m.id);else if(m.ev==='off')mOff(m.id,true);else if(m.ev==='back')mOff(m.id,false);else if(m.from&&m.msg)mMsg(m.from,m.msg);return}
+  if(m.hello){myId=m.hello.id;room=m.hello.room;tok=m.hello.tok;retry=0;hideRc();
+    sessSet({room,tok,name:myName});$('hcode').textContent=room;return}
+  if(m.ev==='kicked'){home('You were removed from the room');return}
   if(m.ph){if(m.g!=='tycoon'){es.close();es=null;room='';$('msg0').textContent='That code is not a Mayank Enterprise room';showScr('menu');return}mrender(m)}}
 
 /* ----- lobby ----- */
@@ -53,17 +49,17 @@ function copyText(t){const done=()=>toast('Link copied');if(navigator.clipboard&
 $('lcopy').onclick=()=>copyText(shareURL());
 $('lsh').onclick=()=>{if(navigator.share)navigator.share({title:'Mayank Enterprise',text:'Join my Mayank Enterprise game! Room '+room,url:shareURL()}).catch(()=>{});else copyText(shareURL())};
 if(!navigator.share)$('lsh').style.display='none';
-document.querySelectorAll('.lrules [data-k]').forEach(el=>el.onchange=()=>{if(!isHost)return;const k=el.dataset.k,v=el.type==='checkbox'?(el.checked?1:0):+el.value;mSetCfg(k,v);if(k==='priv')send({_priv:v})});
+document.querySelectorAll('.lrules [data-k]').forEach(el=>el.onchange=()=>{if(!amOwner())return;const k=el.dataset.k,v=el.type==='checkbox'?(el.checked?1:0):+el.value;act({a:'cfg',k,v})});
 function drawLobby(m){
   $('lcode').textContent=room;const cf=m.cfg||{};
-  document.querySelectorAll('.lrules [data-k]').forEach(el=>{const v=cf[el.dataset.k];if(v===undefined)return;if(el.type==='checkbox')el.checked=!!v;else el.value=String(v);el.disabled=!isHost});
-  $('lrnote').textContent=isHost?'(you choose)':'(set by host)';
-  $('lrows').innerHTML=m.pl.map((p,i)=>`<div class="srow" style="--pc:${COLORS[i]}"><div class="snum">${i+1}</div><div class="lname">${esc(p[1])}${p[0]===myId?' (you)':''}${p[9]?' <small>(offline)</small>':''}</div>${isHost&&p[0]!==myId?`<button class="lkick" data-kick="${i}" aria-label="Remove ${esc(p[1])}">✕</button>`:''}${p[0]===myId?`<div class="mk">${MARKERS.map((mk,k)=>{const taken=m.pl.some((q,j)=>j!==i&&q[7]===k);return `<button class="mkb ${p[7]===k?'sel':''} ${taken?'tk':''}" data-m="${k}">${mk}</button>`}).join('')}</div>`:`<div class="disc" style="--pc:${COLORS[i]}">${MARKERS[p[7]]}</div>`}</div>`).join('');
-  $('lstart').style.display=isHost?'':'none';$('lstart').disabled=m.pl.length<2;
-  $('lwait').innerHTML=isHost?m.pl.length+'/6 players'+(m.pl.length<2?' · need at least 2':' · ready when you are'):'<span class="dot"></span> Waiting for <b>'+esc(m.pl[0][1])+'</b> to start the game ('+m.pl.length+'/6)';
-  $('lwait').classList.toggle('guest',!isHost)}
-$('lrows').onclick=e=>{const b=e.target.closest('.mkb');if(b)act({a:'mk',k:+b.dataset.m});const k=e.target.closest('.lkick');if(k&&isHost)mKick(+k.dataset.kick)};
-$('lstart').onclick=()=>{if(isHost)mStart()};
+  document.querySelectorAll('.lrules [data-k]').forEach(el=>{const v=cf[el.dataset.k];if(v===undefined)return;if(el.type==='checkbox')el.checked=!!v;else el.value=String(v);el.disabled=!amOwner()});
+  $('lrnote').textContent=amOwner()?'(you choose)':'(set by the room owner)';const own=m.pl.find(p=>p[0]===m.own)||m.pl[0];
+  $('lrows').innerHTML=m.pl.map((p,i)=>`<div class="srow" style="--pc:${COLORS[i]}"><div class="snum">${i+1}</div><div class="lname"><span class="av">${AVATARS[p[12]]||''}</span> ${esc(p[1])}${p[0]===myId?' (you)':''}${p[0]===m.own?' 👑':''}${p[9]?' <small>(offline)</small>':''}</div>${amOwner()&&p[0]!==myId?`<button class="lkick" data-kick="${i}" aria-label="Remove ${esc(p[1])}">✕</button>`:''}${p[0]===myId?`<div class="mk">${MARKERS.map((mk,k)=>{const taken=m.pl.some((q,j)=>j!==i&&q[7]===k);return `<button class="mkb ${p[7]===k?'sel':''} ${taken?'tk':''}" data-m="${k}">${mk}</button>`}).join('')}</div>`:`<div class="disc" style="--pc:${COLORS[i]}">${MARKERS[p[7]]}</div>`}</div>`).join('');
+  $('lstart').style.display=amOwner()?'':'none';$('lstart').disabled=m.pl.length<2;
+  $('lwait').innerHTML=amOwner()?m.pl.length+'/6 players'+(m.pl.length<2?' · need at least 2':' · ready when you are'):'<span class="dot"></span> Waiting for <b>'+esc(own[1])+'</b> to start the game ('+m.pl.length+'/6)';
+  $('lwait').classList.toggle('guest',!amOwner())}
+$('lrows').onclick=e=>{const b=e.target.closest('.mkb');if(b)act({a:'mk',k:+b.dataset.m});const k=e.target.closest('.lkick');if(k&&amOwner())act({a:'kick',i:+k.dataset.kick})};
+$('lstart').onclick=()=>{if(amOwner())act({a:'start'})};
 $('create').onclick=()=>connect(true);$('join').onclick=()=>connect(false,$('jc').value);
 $('jc').addEventListener('keydown',e=>{if(e.key==='Enter')$('join').click()});
 $('nm').value=localStorage.tname||'';
@@ -116,18 +112,16 @@ function renderBoard(m){
     el.classList.toggle('mgd',!!mgOf(m,t.i))});
   document.querySelectorAll('.t.savt').forEach(x=>x.classList.remove('savt'));{const me=meIdx(m),d=me>=0&&m.pl[me][10];if(d&&!d[2])$('t'+d[1]).classList.add('savt')}
   const fp=$('t20');let pt=fp.querySelector('.pot');if(m.cfg&&m.cfg.jp){if(!pt){pt=document.createElement('div');pt.className='pot';fp.appendChild(pt)}pt.textContent='pot '+fmt(m.pot||0);pt.title='Free Parking jackpot'}else if(pt)pt.remove();
-  $('boardwrap').style.setProperty('--ring',COLORS[m.ti])}
+  $('boardwrap').style.setProperty('--ring',COLORS[m.ti]);boardExtras(m)}
 function handHTML(m,i){const p=m.pl[i];
   return T.filter(t=>ownerOf(m,t.i)===i).map(t=>`<div class="mc" data-i="${t.i}" style="--g:${GCOL[t.group]};${mgOf(m,t.i)?'opacity:.4':''}"><i></i><b>${t.name}</b><s>${houseU(hsOf(m,t.i))}</s></div>`).join('')
     +Array.from({length:p[5]},()=>'<div class="mc jc"><i style="background:#92400e"></i><b>GET OUT OF JAIL</b><s></s></div>').join('')
     +(p[11]?p[11].split(','):[]).map(k=>`<div class="mc pwc" title="${PWN[k]}"><i></i><b>${PWN[k].toUpperCase()}</b><s></s></div>`).join('')}
-// net worth: cash + property price (half if mortgaged) + buildings at cost (same as the engine's mNW)
-function nwOf(m,i){let n=m.pl[i][3]+(m.pl[i][10]?m.pl[i][10][0]:0);T.forEach(t=>{if(t.group&&ownerOf(m,t.i)===i)n+=(mgOf(m,t.i)?t.price/2:t.price)+(t.hc||0)*hsOf(m,t.i)});return n}
 function panelHTML(m,i){const p=m.pl[i],cur=m.ph==='run'&&i===m.ti,out=!p[6],cards=handHTML(m,i),afk=p[8]&&!out;
   const st=[out?'BANKRUPT':cur?'ON TURN':'',p[4]&&!out?'IN JAIL':'',afk?'AFK':'',p[9]&&!out?'OFFLINE':''].filter(Boolean).join(' · '),disc=`<div class="disc">${mkOf(m,i)}</div>`;
   return `<div class="pp ${cur?'act':''} ${out?'out':''}" id="pp${i}" style="--pc:${COLORS[i]}">
-    <div class="ph">${cur&&m.tt?`<div class="ring">${disc}</div>`:disc}<div><div class="pn">${esc(p[1])}${p[0]===myId?' (you)':''}</div><div class="cash" id="cash${i}">${fmt(shown[i]!==undefined?shown[i]:p[3])}</div>${out?'':`<div class="nw">worth ${fmt(nwOf(m,i))}${p[10]?` · 🏦 ${fmt(p[10][0])}${p[10][2]?' ✓':''}`:''}</div>`}</div>
-    <div class="st">${st}</div>${afk&&isHost&&p[0]!==myId?`<button class="kick" data-k="${i}">remove</button>`:''}</div><div class="hand">${cards}</div></div>`}
+    <div class="ph">${cur&&m.tt?`<div class="ring">${disc}</div>`:disc}<div><div class="pn"><span class="av">${AVATARS[p[12]]||''}</span> ${esc(p[1])}${p[0]===myId?' (you)':''}${m.my&&m.my.pi===i?' <b class="mayb" title="Mayor">🏛️</b>':''}${m.ach&&m.ach[i].length?` <small class="achc" title="Achievements">🏆${m.ach[i].length}</small>`:''}</div><div class="cash" id="cash${i}">${fmt(shown[i]!==undefined?shown[i]:p[3])}</div>${out?'':`<div class="nw">worth ${fmt(m.db[i].nw)}${p[10]?` · 🏦 ${fmt(p[10][0])}${p[10][2]?' ✓':''}`:''}</div>`}</div>
+    <div class="st">${st}</div>${afk&&amOwner()&&p[0]!==myId?`<button class="kick" data-k="${i}">remove</button>`:''}</div><div class="hand">${cards}</div></div>`}
 function renderPanels(m){const L=isMob()?m.pl.length:Math.ceil(m.pl.length/2),ix=m.pl.map((_,i)=>i);
   $('colL').innerHTML=ix.slice(0,L).map(i=>panelHTML(m,i)).join('');$('colR').innerHTML=ix.slice(L).map(i=>panelHTML(m,i)).join('')}
 // coins fly from payer to receiver (or to/from the bank in the board centre)
@@ -187,7 +181,7 @@ function evHTML(m,e){const nm=i=>esc(m.pl[i][1]),pm=i=>mkOf(m,i)+' '+nm(i);
   case'sav':return[eventHTML('🏦','Savings matured',pm(e.p)+' claims savings with 25% interest',e.a,'good'),1900,'coin'];
   case'pot':return[eventHTML('🅿️','Jackpot!',pm(e.p)+' scoops the Free Parking pot',e.a,'good'),2000,'coin'];
   case'trade':return[eventHTML('🤝','Trade done',pm(e.f)+' and '+pm(e.t)+' made a deal',null,'gold'),1800,'coin']}
-  return null}
+  return evHTML2(m,e)}
 
 /* ----- centre panel ----- */
 function trText(m,T2){const L=(c,p)=>[c?fmt(c):'',...p.map(s=>T[s].name)].filter(Boolean).join(', ')||'nothing';return esc(m.pl[T2.f][1])+' gives: '+L(T2.gc,T2.gp)+' | wants: '+L(T2.rc,T2.rp)}
@@ -202,6 +196,9 @@ function renderCenter(m){const me=meIdx(m),P=m.pl[m.ti],mine=me===m.ti,box=$('ac
     if(me===d.pi){B('Declare bankruptcy',()=>act({a:'bk'}));msg+=' — mortgage or sell via Manage'}}
   else if(st==='waive'&&m.wv){const w=m.wv;msg=esc(m.pl[w.pi][1])+' owes '+fmt(w.amt)+' rent to '+esc(m.pl[w.to][1]);
     if(me===w.pi){B('🛡️ Use Rent Waiver (save '+fmt(w.amt)+')',()=>act({a:'wvuse'}),1).classList.add('glow');B('Pay '+fmt(w.amt),()=>act({a:'wvpay'}));msg+=' — you hold a Rent Waiver'}}
+  else if(st==='lucky'&&m.dc){const c=m.dc;msg=esc(P[1])+' rolled '+c.a.join('+')+(c.b?' then '+c.b.join('+'):'')+' · 🎲 Lucky Dice';
+    if(mine){if(!c.b){B('Keep '+c.a.join('+'),()=>act({a:'lkeep'}),1);B('🎲 Reroll',()=>act({a:'lre'})).classList.add('glow')}
+      else{B('Use '+c.a.join('+')+' = '+(c.a[0]+c.a[1]),()=>act({a:'luse',i:0}),1);B('Use '+c.b.join('+')+' = '+(c.b[0]+c.b[1]),()=>act({a:'luse',i:1}),1)}}}
   else if(st==='buy')msg=esc(P[1])+' is deciding to buy';
   else if(st==='auction')msg='Auction in progress';
   if(m.tr){const T2=m.tr;msg=trText(m,T2)+'<span id="trleft"></span>';
@@ -210,6 +207,7 @@ function renderCenter(m){const me=meIdx(m),P=m.pl[m.ti],mine=me===m.ti,box=$('ac
   if(mine&&(st==='roll'||st==='end')&&!m.tr&&!m.auc){const d=P[10];
     if(m.cfg&&m.cfg.sav){const b=B(d&&d[2]?'🏦 Claim '+fmt(Math.round(d[0]*1.25)):'🏦 Savings',()=>{modal='bank';drawBank()});if(d&&d[2])b.classList.add('glow')}
     if((P[11]||'').includes('pg'))B('🃏 Grab a property',()=>{modal='grab';drawGrab()})}
+  mayorButtons(m,B,me,mine);
   if(me>=0&&m.pl[me][6]){B('Manage',()=>{modal='manage';mgDraw()});B('Trade',()=>openTrade(),0,m.tr||m.auc||m.pl.filter(p=>p[6]).length<2)}
   $('msg').innerHTML=msg;
   $('feed').innerHTML=m.log.slice(-5).map(l=>`<div>${esc(l)}</div>`).join('')}
@@ -226,32 +224,36 @@ function renderDecide(m){
     if(key==='win'){sfx('win');if(!RM)confetti();el.innerHTML=`<div class="stage"><div class="card ev gold endc"><div class="ei">🏆</div><h2>${esc(m.win)} wins!</h2>${endHTML(m)}</div><div class="cbtns" id="dbtns"></div></div>`}
     else if(key[0]==='b'){el.innerHTML=`<div class="stage"><div class="cardwrap">${deedHTML(T[P[2]],mkOf(m,m.ti)+' '+esc(P[1])+' — AVAILABLE')}</div><div id="dinfo" class="dinfo"></div><div class="cbtns" id="dbtns"></div></div>`;sfx('card')}
     else{const t=T[m.auc.s];el.innerHTML=`<div class="aucp" role="dialog" aria-label="Auction"><div class="aucd"><i style="background:${GCOL[t.group]}"></i><b>${esc(t.name)}</b><span>list price ${fmt(t.price)}</span></div>
-      <div class="aucm"><div class="auch">🔨 AUCTION</div><div id="dinfo" class="aucb"></div><div class="aucbar"><i id="aucbar"></i></div><div class="cbtns" id="dbtns"></div>
+      <div class="aucm"><div class="auch">🔨 AUCTION <span id="aucs" class="aucs2"></span></div><div id="dinfo" class="aucb"></div><div class="aucbar"><i id="aucbar"></i></div><div class="cbtns" id="dbtns"></div>
       <div class="aucc" id="aucc"><input id="aucv" type="number" inputmode="numeric" min="1" placeholder="your bid"><button class="btn" id="aucgo">Bid</button></div></div></div>`;
-      $('aucgo').onclick=()=>{const v=parseInt($('aucv').value,10);if(v>0){act({a:'bid',v});$('aucv').value=''}};
+      $('aucgo').onclick=()=>{const v=parseInt($('aucv').value,10);if(v>0){act({a:'bid',v,b:curM.auc?curM.auc.bid:0});$('aucv').value=''}};
       $('aucv').onkeydown=e=>{if(e.key==='Enter'){e.stopPropagation();$('aucgo').click()}};sfx('card')}
     el.classList.add('on')}
   const bx=$('dbtns');bx.innerHTML='';const di=$('dinfo');
   const B=(label,fn,pri,dis)=>{const b=document.createElement('button');b.className='btn'+(pri?' pri':'');b.textContent=label;b.onclick=fn;if(pri)b.dataset.p=1;b.disabled=!!dis;bx.appendChild(b)};
-  if(key==='win'){if(isHost)B('Play again',mReset,1);else{const d=document.createElement('div');d.className='dinfo';d.textContent='waiting for host...';bx.appendChild(d)}B('Leave',()=>location.reload());return}
+  if(key==='win'){if(amOwner())B('Play again',()=>act({a:'reset'}),1);else{const d=document.createElement('div');d.className='dinfo';d.textContent='waiting for the room owner...';bx.appendChild(d)}B('Leave',()=>location.reload());return}
   if(key[0]==='b'){const t=T[P[2]];di.textContent=P[3]<t.price?'Not enough cash: mortgage or sell in Manage, or auction it':'';
     B('Buy for '+fmt(t.price),()=>act({a:'buy'}),1,P[3]<t.price);B(m.cfg&&m.cfg.auc===0?'Decline':'Auction',()=>act({a:'auc'}));B('Manage',()=>{modal='manage';mgDraw()});return}
   const A=m.auc,can=me>=0&&m.pl[me][6]&&!A.out.includes(me);
-  di.innerHTML=A.lead>=0?`Current bid <b>${fmt(A.bid)}</b> · ${mkOf(m,A.lead)} ${esc(m.pl[A.lead][1])}${A.lead===me?' (you)':''}`:'No bids yet';
+  di.innerHTML=A.lead>=0?`<span class="aucav">${AVATARS[m.pl[A.lead][12]]||mkOf(m,A.lead)}</span> <b>${fmt(A.bid)}</b> · ${esc(m.pl[A.lead][1])}${A.lead===me?' (you)':''}${m.my&&m.my.on&&m.my.pi===A.lead&&m.my.pw.includes('aa')?' <small>· Mayor pays '+fmt(A.bid-Math.min(AUC_CAP,Math.round(A.bid*AUC_OFF)))+'</small>':''}`:'No bids yet';
+  if(A.bid!==aucSeen){aucSeen=A.bid;const p=document.querySelector('.aucp');if(p&&A.lead>=0&&!RM){p.classList.remove('flash');void p.offsetWidth;p.classList.add('flash')}}
   $('aucc').style.display=can?'':'none';
-  if(can){[10,50,100].forEach((n,k)=>B('+'+n+' → '+fmt(A.bid+n),()=>act({a:'bid',v:A.bid+n}),k===0,A.bid+n>m.pl[me][3]));B('Pass',()=>act({a:'pass'}));B('Manage',()=>{modal='manage';mgDraw()})}
+  if(can){[10,50,100].forEach((n,k)=>B('+'+n+' → '+fmt(A.bid+n),()=>act({a:'bid',v:A.bid+n,b:A.bid}),k===0,A.bid+n>m.pl[me][3]));B('Pass',()=>act({a:'pass'}));B('Manage',()=>{modal='manage';mgDraw()})}
   else{const d=document.createElement('div');d.className='aucs';d.textContent=me>=0&&m.pl[me][6]?'you passed':'watching';bx.appendChild(d)}}
 $('dban').onclick=e=>{const d=e.target.closest('[data-d]');if(d&&!modal)viewDeed(+d.dataset.d)};
-document.addEventListener('click',e=>{const k=e.target.closest('.kick');if(k&&isHost){e.stopPropagation();mMsg(myId,{a:'kick',i:+k.dataset.k})}},true);
+document.addEventListener('click',e=>{const k=e.target.closest('.kick');if(k&&amOwner()){e.stopPropagation();act({a:'kick',i:+k.dataset.k})}},true);
 
 function endHTML(m){const E=m.end;if(!E)return'<p>Last enterprise standing</p>';const nm=i=>mkOf(m,i)+' '+esc(m.pl[i][1]);
   const props=m.pl.map((p,i)=>T.filter(t=>ownerOf(m,t.i)===i).length),best=a=>{const v=Math.max(...a);return v>0?a.indexOf(v):-1};
-  const st=[['💰','Most rent collected',best(E.sr),x=>fmt(E.sr[x])],['🏘️','Most properties',best(props),x=>props[x]],['🚔','Most time in jail',best(E.sj),x=>E.sj[x]+'×']].filter(r=>r[2]>=0);
+  const D=m.db,col=k=>D.map(d=>d[k]);
+  const st=[['💰','Most rent collected',best(E.sr),x=>fmt(E.sr[x])],['🏘️','Most properties',best(props),x=>props[x]],['💸','Highest rent paid',best(col('hr')),x=>fmt(D[x].hr)],['🏷️','Priciest buy',best(col('hb')),x=>fmt(D[x].hb)],
+    ['🔨','Most auctions won',best(col('aw')),x=>D[x].aw],['🤝','Most trades',best(col('tr')),x=>D[x].tr],['📈','Highest peak worth',best(col('peak')),x=>fmt(D[x].peak)],['🚔','Most time in jail',best(E.sj),x=>E.sj[x]+'×'],
+    ['🏆','Most achievements',best(m.ach.map(a=>a.length)),x=>m.ach[x].map(a=>achOf(a)[1]).join('')]].filter(r=>r[2]>=0);
   return `<table class="rank">${E.rk.map((i,r)=>`<tr class="${m.pl[i][6]?'':'bk'}"><td>${['🥇','🥈','🥉'][r]||r+1}</td><td>${nm(i)}</td><td>${m.pl[i][6]?fmt(E.nw[i]):'bankrupt'}</td></tr>`).join('')}</table>
-   <div class="fun">${st.map(r=>`<div><span>${r[0]}</span><b>${r[1]}</b><i>${nm(r[2])} · ${r[3](r[2])}</i></div>`).join('')}</div>`}
+   <button class="btn" onclick="modal='stats';drawStats()" style="margin:8px auto 0;display:block">📊 Full statistics</button><div class="fun">${st.map(r=>`<div><span>${r[0]}</span><b>${r[1]}</b><i>${nm(r[2])} · ${r[3](r[2])}</i></div>`).join('')}</div>`}
 
 /* ----- reactions ----- */
-const RX=['😂','😮','😡','🔥','👏','😭'];let rxLast=0;
+const RX=['😂','😮','😡','🔥','👏','😭'];let aucSeen=-1;let rxLast=0;
 $('rxbar').innerHTML=RX.map((e,k)=>`<button data-e="${k}" aria-label="React ${e}">${e}</button>`).join('');
 $('rxBtn').onclick=e=>{e.stopPropagation();const b=$('rxbar'),r=$('rxBtn').getBoundingClientRect();b.classList.toggle('on');b.style.top=Math.min(innerHeight-60,r.bottom+8)+'px';b.style.left=Math.max(8,Math.min(innerWidth-300,r.right-290))+'px'};
 $('rxbar').onclick=e=>{const b=e.target.closest('[data-e]');if(!b)return;const now=Date.now();if(now-rxLast<1500){toast('Easy! one reaction per 1.5 s');return}rxLast=now;act({a:'rx',e:+b.dataset.e});$('rxbar').classList.remove('on')};
@@ -263,7 +265,8 @@ const LOG=[];let lnSeen=0;
 function logSync(m){if(m.ln===undefined)return;if(m.ln<lnSeen)LOG.length=0;const start=m.ln-m.log.length;m.log.forEach((l,k)=>{if(start+k>=lnSeen)LOG.push(l)});lnSeen=m.ln;if(LOG.length>300)LOG.splice(0,LOG.length-300);if(modal==='log')drawLog()}
 function paint(m,t){let h=esc(t);m.pl.map((p,i)=>[esc(p[1]),i]).sort((a,b)=>b[0].length-a[0].length).forEach(([n,i])=>{h=h.split(n).join(`\u0001${i}\u0002`)});
   return h.replace(/\u0001(\d)\u0002/g,(_,i)=>`<b style="color:${COLORS[i]}">${esc(m.pl[i][1])}</b>`)}
-function drawLog(){const m=curM;$('modal').innerHTML=`<div class="manage logm"><h2>📜 Game log</h2><div class="loglist">${LOG.slice().reverse().map(l=>`<div>${paint(m,l)}</div>`).join('')||'<p class="sub">Nothing yet.</p>'}</div><div class="cbtns" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="done">Close</button></div></div>`;$('modal').classList.add('on')}
+function drawLog(){const m=curM;$('modal').innerHTML=`<div class="manage logm"><h2>📜 Game log</h2><div class="sub">Everything that happened · <a href="#" id="toled">money log</a></div><div class="loglist">${LOG.slice().reverse().map(l=>`<div>${paint(m,l)}</div>`).join('')||'<p class="sub">Nothing yet.</p>'}</div><div class="cbtns" style="justify-content:flex-end;margin-top:10px"><button class="btn pri" data-a="done">Close</button></div></div>`;$('modal').classList.add('on');
+  $('toled').onclick=e=>{e.preventDefault();modal='ledger';drawLedger()}}
 $('logBtn').onclick=()=>{if(!curM||modal)return;modal='log';drawLog()};
 
 /* ----- timers on screen and the "your turn" moment ----- */
@@ -271,7 +274,8 @@ let tEnd=0,tTot=0,trEnd=0,warned=0,wasMyTurn=false,ft=null;
 function flashTitle(){if(ft)return;let k=0;ft=setInterval(()=>{document.title=(k++%2)?'🔔 Your turn!':'Mayank Enterprise'},900)}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ft){clearInterval(ft);ft=null;document.title='Mayank Enterprise'}});
 let glEnd=0;
-function timerSync(m){const now=performance.now();glEnd=m.gl?now+m.gl:0;$('rxBtn').style.display=m.cfg&&m.cfg.rx?'':'none';tTot=m.tt||0;const e=m.tl?now+m.tl:0;if(Math.abs(e-tEnd)>400)tEnd=e;trEnd=m.trl?now+m.trl:0;
+let aucEnd=0;
+function timerSync(m){const now=performance.now();glEnd=m.gl?now+m.gl:0;aucEnd=m.auc?now+m.auc.ms:0;$('rxBtn').style.display=m.cfg&&m.cfg.rx?'':'none';tTot=m.tt||0;const e=m.tl?now+m.tl:0;if(Math.abs(e-tEnd)>400)tEnd=e;trEnd=m.trl?now+m.trl:0;
   const me=meIdx(m),myTurn=m.ph==='run'&&me>=0&&m.ti===me&&m.st==='roll';
   if(myTurn&&!wasMyTurn){setTimeout(()=>sfx('turn'),Math.max(0,uiHold-Date.now()));try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}if(document.hidden)flashTitle()}
   wasMyTurn=myTurn}
@@ -279,21 +283,26 @@ function myDecision(m){const me=meIdx(m);if(me<0)return false;if(m.st==='debt')r
 setInterval(()=>{const m=curM;if(!m||m.ph!=='run')return;const now=performance.now(),left=tEnd?Math.max(0,tEnd-now):0;
   const ring=document.querySelector('.pp.act .ring');if(ring)ring.style.setProperty('--p',tTot&&tEnd?(left/tTot).toFixed(3):0);
   const tm=$('tmr');if(tm){tm.textContent=tEnd?'⏱ '+Math.ceil(left/1000)+'s':'';tm.classList.toggle('low',!!tEnd&&left<10000)}
-  const ab=$('aucbar');if(ab)ab.style.transform='scaleX('+(tEnd&&tTot?left/tTot:1).toFixed(3)+')';
+  const al=aucEnd?Math.max(0,aucEnd-now):0,ab=$('aucbar');if(ab){ab.style.transform='scaleX('+Math.min(1,al/AUC_MS).toFixed(3)+')';ab.classList.toggle('low',al<AUC_EXT)}
+  const as=$('aucs');if(as)as.textContent=aucEnd?Math.ceil(al/1000)+'s':'';
   const gt=$('gtime');if(gt){const s=glEnd?Math.ceil(Math.max(0,glEnd-now)/1000):0;gt.textContent=glEnd?'⌛ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):''}
   const tr=$('trleft');if(tr)tr.textContent=trEnd?' · expires in '+Math.ceil(Math.max(0,trEnd-now)/1000)+'s':'';
   if(tEnd&&left>0&&left<5000&&warned!==tEnd&&myDecision(m)){warned=tEnd;sfx('warn')}},250);
 
 /* ----- modals: manage, deed, trade ----- */
-function closeModal(){modal=null;tc=null;const el=$('modal');el.classList.remove('on');el.innerHTML=''}
+function closeModal(){modal=null;tc=null;viewI=-1;const el=$('modal');el.classList.remove('on','front');el.innerHTML=''}
 $('modal').onclick=e=>{
   if(e.target.id==='modal'||(e.target.dataset&&e.target.dataset.a==='done')){closeModal();return}
   if(modal==='plist'){const c=e.target.closest('.mc[data-i]');if(c)viewDeed(+c.dataset.i);return}
   const a=e.target.dataset&&e.target.dataset.a;if(!a||modal!=='manage')return;
   const i=+a.slice(1),k=a[0];if(k==='x'){closeModal();openTrade(i);return}if(k==='h'){act({a:'build',s:i,half:1});return}act({a:k==='b'?'build':k==='s'?'sell':k==='m'?'mort':'unmort',s:i})};
-function viewPlayer(i){const m=curM,p=m.pl[i];if(!p)return;modal='plist';const el=$('modal');
-  el.innerHTML=`<div class="manage" style="width:min(440px,94vw)"><h2>${mkOf(m,i)} ${esc(p[1])}</h2><div class="sub">Cash ${fmt(p[3])}${p[4]?' · in jail':''}${p[6]?'':' · bankrupt'}</div><div class="hand">${handHTML(m,i)||'<p class="sub">No properties yet.</p>'}</div><div class="cbtns" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" data-a="done">Close</button></div></div>`;el.classList.add('on')}
-$('colL').addEventListener('click',e=>{const pp=e.target.closest('.pp');if(pp&&isMob()&&!modal&&curM)viewPlayer(+pp.id.slice(2))});
+function viewPlayer(i){const m=curM,p=m.pl[i];if(!p)return;modal='plist';viewI=i;const el=$('modal'),sc=el.querySelector('.manage')?el.querySelector('.manage').scrollTop:0;
+  el.innerHTML=`<div class="manage" style="width:min(560px,94vw)"><h2><span class="av">${AVATARS[p[12]]||''}</span> ${mkOf(m,i)} ${esc(p[1])}${m.my&&m.my.pi===i?' · 🏛️ Mayor':''}</h2><div class="sub">${p[4]?'in jail · ':''}${p[6]?'':'bankrupt · '}live dashboard</div>
+   ${dashHTML(m,i)}<div class="lbl" style="margin-top:14px">Properties & cards</div><div class="hand">${handHTML(m,i)||'<p class="sub">No properties yet.</p>'}</div>
+   <div class="lbl" style="margin-top:14px">Achievements</div>${achHTML(m,i)}
+   <div class="cbtns" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" data-a="done">Close</button></div></div>`;el.classList.add('on');el.querySelector('.manage').scrollTop=sc}
+let viewI=-1;
+['colL','colR'].forEach(c=>$(c).addEventListener('click',e=>{if(e.target.closest('.mc,.kick'))return;const pp=e.target.closest('.pp');if(pp&&!modal&&curM&&curM.ph!=='lobby')viewPlayer(+pp.id.slice(2))}));
 $('board').addEventListener('click',e=>{const t=e.target.closest('.t');if(t&&!modal&&curM&&T[+t.id.slice(1)].group)viewDeed(+t.id.slice(1))});
 function viewDeed(i){const m=curM,o=ownerOf(m,i);modal='deed';const el=$('modal');
   el.innerHTML=`<div class="stage"><div class="cardwrap">${deedHTML(T[i],o>=0?'OWNED BY '+esc(m.pl[o][1]).toUpperCase()+' '+mkOf(m,o)+(mgOf(m,i)?' (MORTGAGED)':''):'')}</div><div class="cbtns"><button class="btn pri" data-a="done">Close</button></div></div>`;el.classList.add('on')}
@@ -374,10 +383,12 @@ function mrender(m){curM=m;
   if(modal==='manage')mgDraw();
   if(modal==='trade'&&(m.tr||m.auc||m.ph!=='run'))closeModal();
   if(modal==='offer'){if(m.tr)drawOffer();else closeModal()}
-  if(modal==='grab'&&!(m.pl[meIdx(m)]||[])[11])closeModal()}
+  if(modal==='grab'&&!(m.pl[meIdx(m)]||[])[11])closeModal();
+  if(modal==='plist'&&viewI>=0&&m.pl[viewI])viewPlayer(viewI);
+  extraRender(m)}
 $('sndBtn').onclick=()=>{muted=!muted;$('sndBtn').textContent=muted?'🔇':'🔊'};
 addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)||modal)return;
   const b=document.querySelector('#decide.on button[data-p]:not(:disabled)')||document.querySelector('#actions button[data-p]:not(:disabled)');if(b){e.preventDefault();b.click()}});
 
 /* ----- a refreshed tab rejoins its seat ----- */
-{const s=sessGet();if(s&&s.room&&s.tok){myName=s.name||'Player';showRc('Rejoining your game…','Room '+s.room);connect(s.host,s.room,s)}}
+{const s=sessGet();if(s&&s.room&&s.tok){myName=s.name||'Player';showRc('Rejoining your game…','Room '+s.room);connect(false,s.room,s)}}
