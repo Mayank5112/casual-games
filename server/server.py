@@ -87,6 +87,11 @@ class H(BaseHTTPRequestHandler):
                 lst = [{'c': c, 'h': r['hn'], 'n': len(r['pl']), 'm': MAXP, 'g': r.get('g', '')} for c, r in rooms.items() if (not gq or r.get('g', '') == gq) and not r.get('priv')]
             self._json(lst)
             return
+        if u.path == '/api/busy':  # all rooms, private ones too: the auto-deploy restarts the relay only at 0
+            with lock:
+                n = len(rooms)
+            self._json({'rooms': n})
+            return
         if u.path != '/api/room/stream':
             self.send_error(404)
             return

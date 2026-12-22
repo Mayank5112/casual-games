@@ -49,4 +49,12 @@ location /a-api/ {
 }
 ```
 
-`deploy.sh` builds the game and copies it to a server reached through an ssh alias named `oracle`. Change that alias to point at your own server.
+### Auto-deploy from GitHub
+
+The server deploys the `main` branch by itself: merge a PR (or push to `main`) and it goes live within a minute.
+
+- One-time setup on the server: `sudo sh ops/install.sh`. It clones this repo to `/opt/casual-games` and starts a systemd timer that runs `ops/autodeploy.sh` every minute.
+- When `main` has a new commit, the script builds Mayank Enterprise and swaps in the hub and game pages. If the build fails, the live pages stay as they are.
+- When `server/server.py` changes, the relay restarts only once no room is open, so nobody's game is cut. If the new relay doesn't start, it rolls back.
+- Logs: `journalctl -u casual-games-deploy`.
+- To deploy right away instead of waiting, run `sh deploy.sh`. It triggers the same job over ssh, using the alias `oracle`.
