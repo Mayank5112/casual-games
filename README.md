@@ -5,6 +5,7 @@ Browser party games you play with friends online. Create a room, share the 4-let
 ## Games
 
 - **Hub** (`hub/index.html`): Atlas, Tic Tac Toe, Carrom and Bluff, plus a link to Mayank Enterprise.
+  - Bluff's card pictures are Byron Knoll's public-domain Vector Playing Cards (via github.com/hayeah/playing-cards-assets), shrunk to WebP and embedded in the page, so it still needs no extra files.
 - **Mayank Enterprise** (`enterprise/`): online property-trading board game for 2–6 players. It has:
   - auctions, trading, mortgages and a turn timer;
   - house rules: Free Parking jackpot, double GO salary, time limit;
